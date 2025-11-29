@@ -1,0 +1,115 @@
+import React from "react";
+import {
+  Drawer,
+  List,
+  ListItem,
+  ListItemIcon,
+  ListItemText,
+  Box,
+} from "@mui/material";
+import { useNavigate, useLocation } from "react-router-dom";
+import DashboardIcon from "@mui/icons-material/Dashboard";
+import DirectionsBusIcon from "@mui/icons-material/DirectionsBus";
+import PersonIcon from "@mui/icons-material/Person";
+import RouteIcon from "@mui/icons-material/Route";
+import MapIcon from "@mui/icons-material/Map";
+import { useAuth } from "../../context/AuthContext";
+
+const Sidebar = () => {
+  const navigate = useNavigate();
+  const location = useLocation();
+  const { user } = useAuth();
+
+  const adminMenuItems = [
+    { text: "Dashboard", icon: <DashboardIcon />, path: "/admin/dashboard" },
+    { text: "Manage Buses", icon: <DirectionsBusIcon />, path: "/admin/buses" },
+    { text: "Manage Drivers", icon: <PersonIcon />, path: "/admin/drivers" },
+    { text: "Manage Routes", icon: <RouteIcon />, path: "/admin/routes" },
+    { text: "Live Tracking", icon: <MapIcon />, path: "/tracking" },
+  ];
+
+  const studentMenuItems = [
+    { text: "Dashboard", icon: <DashboardIcon />, path: "/student/dashboard" },
+    { text: "Live Tracking", icon: <MapIcon />, path: "/tracking" },
+  ];
+
+  const driverMenuItems = [
+    { text: "Dashboard", icon: <DashboardIcon />, path: "/driver/dashboard" },
+  ];
+
+  const getMenuItems = () => {
+    switch (user?.role) {
+      case "admin":
+        return adminMenuItems;
+      case "student":
+        return studentMenuItems;
+      case "driver":
+        return driverMenuItems;
+      default:
+        return [];
+    }
+  };
+
+  const menuItems = getMenuItems();
+
+  return (
+    <Drawer
+      variant="permanent"
+      sx={{
+        width: 240,
+        flexShrink: 0,
+        "& .MuiDrawer-paper": {
+          width: 240,
+          boxSizing: "border-box",
+          top: "64px",
+          height: "calc(100% - 64px)",
+          zIndex: 1000,
+        },
+      }}
+    >
+      <Box
+        sx={{
+          overflow: "auto",
+          background: "linear-gradient(180deg, #0f172a 0%, #0b1220 100%)",
+          color: "#fff",
+          height: "100%",
+        }}
+      >
+        <Box sx={{ p: 2, display: "flex", alignItems: "center", gap: 1 }}>
+          <DirectionsBusIcon sx={{ color: "#0ea5a4" }} />
+          <Box>
+            <Box component="div" sx={{ fontWeight: 700 }}>
+              College BMS
+            </Box>
+            <Box component="div" sx={{ fontSize: 12, opacity: 0.85 }}>
+              Manage & Track
+            </Box>
+          </Box>
+        </Box>
+        <List>
+          {menuItems.map((item) => (
+            <ListItem
+              button
+              key={item.text}
+              onClick={() => navigate(item.path)}
+              selected={location.pathname === item.path}
+              sx={{
+                "&.Mui-selected": {
+                  backgroundColor: "rgba(255,255,255,0.06)",
+                  "&:hover": {
+                    backgroundColor: "rgba(255,255,255,0.08)",
+                  },
+                },
+              }}
+            >
+              <ListItemIcon>{item.icon}</ListItemIcon>
+              <ListItemText primary={item.text} />
+            </ListItem>
+          ))}
+        </List>
+      </Box>
+    </Drawer>
+  );
+};
+
+export default Sidebar;

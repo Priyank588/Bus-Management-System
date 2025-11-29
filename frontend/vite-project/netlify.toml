@@ -1,0 +1,11 @@
+[build]
+  command = "npm run build"
+  publish = "build"
+  functions = "netlify/functions"
+
+[context.production.environment]
+  NODE_ENV = "production"
+
+[dev]
+  command = "npm start"
+  port = 3000
