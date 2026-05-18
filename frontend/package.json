@@ -1,0 +1,11 @@
+{
+  "name": "bus-management-frontend",
+  "version": "1.0.0",
+  "private": true,
+  "scripts": {
+    "dev": "cd vite-project && npm start",
+    "build": "cd vite-project && npm run build",
+    "test": "cd vite-project && npm test",
+    "install": "cd vite-project && npm install"
+  }
+}

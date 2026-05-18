@@ -1,6 +1,6 @@
 const Route = require('../models/Route');
 
-// Add new route
+
 exports.addRoute = async (req, res) => {
   try {
     const route = new Route(req.body);
@@ -11,7 +11,7 @@ exports.addRoute = async (req, res) => {
   }
 };
 
-// Get all routes
+
 exports.getAllRoutes = async (req, res) => {
   try {
     const routes = await Route.find().sort({ createdAt: -1 });
@@ -21,7 +21,7 @@ exports.getAllRoutes = async (req, res) => {
   }
 };
 
-// Get route by ID
+
 exports.getRouteById = async (req, res) => {
   try {
     const route = await Route.findById(req.params.id);
@@ -34,7 +34,7 @@ exports.getRouteById = async (req, res) => {
   }
 };
 
-// Update route
+
 exports.updateRoute = async (req, res) => {
   try {
     const route = await Route.findByIdAndUpdate(

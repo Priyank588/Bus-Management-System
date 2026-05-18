@@ -1,7 +1,7 @@
 import React from "react";
 import { Dialog, DialogTitle, DialogContent, IconButton } from "@mui/material";
 import CloseIcon from "@mui/icons-material/Close";
-import LeafletRouteMap from "./LeafletRouteMap";
+import RouteMap from "./RouteMap";
 
 const RoutePreviewModal = ({ open, onClose, route }) => {
   return (
@@ -17,7 +17,7 @@ const RoutePreviewModal = ({ open, onClose, route }) => {
         </IconButton>
       </DialogTitle>
       <DialogContent>
-        <LeafletRouteMap route={route} />
+        <RouteMap route={route} />
       </DialogContent>
     </Dialog>
   );

@@ -6,6 +6,7 @@ import {
   ListItemIcon,
   ListItemText,
   Box,
+  useTheme,
 } from "@mui/material";
 import { useNavigate, useLocation } from "react-router-dom";
 import DashboardIcon from "@mui/icons-material/Dashboard";
@@ -19,6 +20,7 @@ const Sidebar = () => {
   const navigate = useNavigate();
   const location = useLocation();
   const { user } = useAuth();
+  const theme = useTheme();
 
   const adminMenuItems = [
     { text: "Dashboard", icon: <DashboardIcon />, path: "/admin/dashboard" },
@@ -54,38 +56,61 @@ const Sidebar = () => {
 
   return (
     <Drawer
-      variant="permanent"
-      sx={{
-        width: 240,
-        flexShrink: 0,
-        "& .MuiDrawer-paper": {
-          width: 240,
-          boxSizing: "border-box",
-          top: "64px",
-          height: "calc(100% - 64px)",
-          zIndex: 1000,
-        },
-      }}
-    >
-      <Box
-        sx={{
-          overflow: "auto",
-          background: "linear-gradient(180deg, #0f172a 0%, #0b1220 100%)",
-          color: "#fff",
-          height: "100%",
-        }}
-      >
-        <Box sx={{ p: 2, display: "flex", alignItems: "center", gap: 1 }}>
-          <DirectionsBusIcon sx={{ color: "#0ea5a4" }} />
+  variant="permanent"
+  sx={{
+    width: 240,
+    flexShrink: 0,
+    "& .MuiDrawer-paper": {
+      width: 240,
+      boxSizing: "border-box",
+      top: "64px",
+      height: "calc(100% - 64px)",
+      zIndex: 1000,
+      bgcolor: theme.palette.mode === "dark"
+        ? "linear-gradient(180deg, #111827, #1f2937)"   // dark stylish gradient
+        : "linear-gradient(180deg, #93c5fd, #60a5fa)", // light stylish gradient
+      color: theme.palette.text.primary,
+      transition: "all 0.3s ease",
+    },
+  }}
+>
+
+      <Box sx={{ overflow: "auto", height: "100%" }}>
+        {/* Sidebar Header */}
+        <Box
+          sx={{
+            p: 2,
+            display: "flex",
+            alignItems: "center",
+            gap: 1,
+            bgcolor: theme.palette.mode === "dark" ? "#111827" : "#e5e7eb",
+            mb: 1,
+          }}
+        >
+          <DirectionsBusIcon
+            sx={{ color: theme.palette.mode === "dark" ? "#0ea5a4" : "#0288d1" }}
+          />
           <Box>
-            <Box component="div" sx={{ fontWeight: 700 }}>
+            <Box
+              component="div"
+              sx={{ fontWeight: 700, color: theme.palette.text.primary }}
+            >
               College BMS
             </Box>
-            <Box component="div" sx={{ fontSize: 12, opacity: 0.85 }}>
+            <Box
+              component="div"
+              sx={{
+                fontSize: 12,
+                opacity: 0.85,
+                color: theme.palette.text.secondary,
+              }}
+            >
               Manage & Track
             </Box>
           </Box>
         </Box>
+
+        {/* Menu Items */}
         <List>
           {menuItems.map((item) => (
             <ListItem
@@ -95,15 +120,38 @@ const Sidebar = () => {
               selected={location.pathname === item.path}
               sx={{
                 "&.Mui-selected": {
-                  backgroundColor: "rgba(255,255,255,0.06)",
+                  backgroundColor:
+                    theme.palette.mode === "dark"
+                      ? "rgba(14,165,164,0.12)"
+                      : "rgba(2,136,209,0.12)",
                   "&:hover": {
-                    backgroundColor: "rgba(255,255,255,0.08)",
+                    backgroundColor:
+                      theme.palette.mode === "dark"
+                        ? "rgba(14,165,164,0.18)"
+                        : "rgba(2,136,209,0.18)",
                   },
                 },
               }}
             >
-              <ListItemIcon>{item.icon}</ListItemIcon>
-              <ListItemText primary={item.text} />
+              <ListItemIcon
+                sx={{
+                  color:
+                    location.pathname === item.path
+                      ? theme.palette.primary.main
+                      : theme.palette.text.primary,
+                }}
+              >
+                {item.icon}
+              </ListItemIcon>
+              <ListItemText
+                primary={item.text}
+                primaryTypographyProps={{
+                  color:
+                    location.pathname === item.path
+                      ? theme.palette.primary.main
+                      : theme.palette.text.primary,
+                }}
+              />
             </ListItem>
           ))}
         </List>

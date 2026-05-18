@@ -20,7 +20,19 @@ import { useAuth } from "../context/AuthContext";
 import { useNavigate } from "react-router-dom";
 import { api } from "../services/api";
 import RoutePreviewModal from "../components/Maps/RoutePreviewModal";
-import { TextField, InputAdornment, IconButton } from "@mui/material";
+import socketService from "../services/socket";
+import {
+  TextField,
+  InputAdornment,
+  IconButton,
+  Select,
+  MenuItem,
+  FormControl,
+  InputLabel,
+  RadioGroup,
+  FormControlLabel,
+  Radio,
+} from "@mui/material";
 import SearchIcon from "@mui/icons-material/Search";
 
 const StudentDashboard = () => {
@@ -96,6 +108,11 @@ const StudentDashboard = () => {
 
   const [routeModalOpen, setRouteModalOpen] = useState(false);
   const [routeModalData, setRouteModalData] = useState(null);
+  // Issue reporting state
+  const [selectedReportBus, setSelectedReportBus] = useState(null);
+  const [selectedIssueType, setSelectedIssueType] = useState("overload");
+  const [customMessage, setCustomMessage] = useState("");
+  const [reporting, setReporting] = useState(false);
 
   const openRouteModal = async (routeId) => {
     if (!routeId) return;
@@ -113,6 +130,46 @@ const StudentDashboard = () => {
     setRouteModalData(null);
   };
 
+  const predefinedIssues = [
+    { key: "overload", label: "Bus Overload" },
+    { key: "overspeed", label: "Driver Overspeeding" },
+    { key: "infrastructure", label: "Poor Infrastructure" },
+  ];
+
+  const sendReport = async () => {
+    if (!user) return alert("Please login to send reports");
+    const busId =
+      selectedReportBus || busInfo?._id || filteredActiveBuses[0]?._id;
+    if (!busId) return alert("Please select a bus to report about");
+
+    setReporting(true);
+    const busObj = filteredActiveBuses.find((b) => b._id === busId) || busInfo;
+    const driverId = busObj?.assignedDriver?._id;
+
+    const payload = {
+      studentId: user._id,
+      busId,
+      driverId,
+      issueType: selectedIssueType || "custom",
+      message: customMessage,
+    };
+
+    try {
+      // Persist via API
+      await api.post("/issues", payload);
+      // Emit via socket for real-time delivery
+      socketService.sendIssueReport(payload);
+      setCustomMessage("");
+      setSelectedIssueType("overload");
+      alert("Report sent to admin");
+    } catch (err) {
+      console.error("Failed to send report", err);
+      alert("Failed to send report");
+    } finally {
+      setReporting(false);
+    }
+  };
+
   if (loading) {
     return (
       <Box sx={{ p: 3 }}>
@@ -122,8 +179,14 @@ const StudentDashboard = () => {
   }
 
   return (
-    <Box className="min-h-screen bg-gray-50 dark:bg-slate-900 text-slate-900 dark:text-slate-100">
-      <Container sx={{ py: 3 }} className="mx-auto p-6">
+    <Box
+      sx={{
+        minHeight: "100vh",
+        bgcolor: "background.default",
+        color: "text.primary",
+      }}
+    >
+      <Container sx={{ py: 3, mx: "auto", p: 6 }}>
         <Typography variant="h5" gutterBottom>
           Student Dashboard
         </Typography>
@@ -148,7 +211,84 @@ const StudentDashboard = () => {
 
         <Grid container spacing={3} sx={{ mt: 2 }}>
           <Grid item xs={12}>
-            <Paper sx={{ p: 2, mb: 2 }} className="bg-white dark:bg-slate-800 rounded-xl shadow">
+            <Grid item xs={12} md={6}>
+              <Paper sx={{ p: 3, mb: 2, bgcolor: "background.paper" }}>
+                <Typography variant="h6" gutterBottom>
+                  Report an Issue
+                </Typography>
+
+                <FormControl fullWidth sx={{ mb: 2 }}>
+                  <InputLabel id="select-bus-label">Select Bus</InputLabel>
+                  <Select
+                    labelId="select-bus-label"
+                    value={selectedReportBus || ""}
+                    label="Select Bus"
+                    onChange={(e) => setSelectedReportBus(e.target.value)}
+                  >
+                    {filteredActiveBuses.map((b) => (
+                      <MenuItem key={b._id} value={b._id}>
+                        {b.busNumber} — {b.busName}
+                      </MenuItem>
+                    ))}
+                    {busInfo && (
+                      <MenuItem value={busInfo._id}>
+                        {busInfo.busNumber} — {busInfo.busName}
+                      </MenuItem>
+                    )}
+                  </Select>
+                </FormControl>
+
+                <FormControl component="fieldset" sx={{ mb: 2 }}>
+                  <RadioGroup
+                    row
+                    value={selectedIssueType}
+                    onChange={(e) => setSelectedIssueType(e.target.value)}
+                  >
+                    {predefinedIssues.map((it) => (
+                      <FormControlLabel
+                        key={it.key}
+                        value={it.key}
+                        control={<Radio />}
+                        label={it.label}
+                      />
+                    ))}
+                    <FormControlLabel
+                      value="custom"
+                      control={<Radio />}
+                      label="Custom"
+                    />
+                  </RadioGroup>
+                </FormControl>
+
+                <TextField
+                  label="Message (optional)"
+                  fullWidth
+                  multiline
+                  rows={3}
+                  value={customMessage}
+                  onChange={(e) => setCustomMessage(e.target.value)}
+                  sx={{ mb: 2 }}
+                />
+
+                <Button
+                  variant="contained"
+                  onClick={sendReport}
+                  disabled={reporting}
+                >
+                  {reporting ? "Sending..." : "Send Report"}
+                </Button>
+              </Paper>
+            </Grid>
+            <Paper
+              sx={{
+                p: 2,
+                mb: 2,
+                bgcolor: "background.paper",
+                color: "text.primary",
+                borderRadius: 2,
+                boxShadow: 3,
+              }}
+            >
               <Typography variant="h6">Active Buses</Typography>
               <Typography variant="body2" color="text.secondary" sx={{ mb: 1 }}>
                 Showing active buses. Use the search box above to filter by bus,
@@ -161,7 +301,13 @@ const StudentDashboard = () => {
                 <Grid container spacing={2} sx={{ mt: 1 }}>
                   {filteredActiveBuses.map((b) => (
                     <Grid item xs={12} sm={6} md={4} key={b._id}>
-                      <Card elevation={2}>
+                      <Card
+                        elevation={2}
+                        sx={{
+                          bgcolor: "background.paper",
+                          color: "text.primary",
+                        }}
+                      >
                         <CardContent>
                           <Box
                             display="flex"
@@ -193,7 +339,10 @@ const StudentDashboard = () => {
                             </Box>
                           </Box>
 
-                          <Box sx={{ display: "flex", gap: 1, mt: 2 }} className="mt-3">
+                          <Box
+                            sx={{ display: "flex", gap: 1, mt: 2 }}
+                            className="mt-3"
+                          >
                             <Button
                               variant="contained"
                               size="small"
@@ -209,7 +358,9 @@ const StudentDashboard = () => {
                                 openRouteModal(b.assignedRoute?._id)
                               }
                               startIcon={<RouteIcon />}
-                              disabled={!b.assignedRoute?._id}
+                              disabled={
+                                !b.assignedRoute || !b.assignedRoute._id
+                              }
                             >
                               View Route
                             </Button>
@@ -227,7 +378,15 @@ const StudentDashboard = () => {
           {busInfo ? (
             <>
               <Grid item xs={12} md={6}>
-                <Card elevation={3} className="bg-white dark:bg-slate-800 rounded-xl shadow-md">
+                <Card
+                  elevation={3}
+                  sx={{
+                    bgcolor: "background.paper",
+                    color: "text.primary",
+                    borderRadius: 2,
+                    boxShadow: 3,
+                  }}
+                >
                   <CardContent>
                     <Box display="flex" alignItems="center" mb={2}>
                       <DirectionsBusIcon
@@ -298,7 +457,15 @@ const StudentDashboard = () => {
 
               {routeInfo && (
                 <Grid item xs={12} md={6}>
-                  <Card elevation={3} className="bg-white dark:bg-slate-800 rounded-xl shadow-md">
+                  <Card
+                    elevation={3}
+                    sx={{
+                      bgcolor: "background.paper",
+                      color: "text.primary",
+                      borderRadius: 2,
+                      boxShadow: 3,
+                    }}
+                  >
                     <CardContent>
                       <Box display="flex" alignItems="center" mb={2}>
                         <RouteIcon
@@ -399,7 +566,10 @@ const StudentDashboard = () => {
           ) : null}
 
           <Grid item xs={12}>
-            <Paper sx={{ p: 3 }} className="bg-white dark:bg-slate-800 rounded-xl shadow">
+            <Paper
+              sx={{ p: 3 }}
+              className="bg-white dark:bg-slate-800 rounded-xl shadow"
+            >
               <Typography variant="h6" gutterBottom>
                 Quick Actions
               </Typography>

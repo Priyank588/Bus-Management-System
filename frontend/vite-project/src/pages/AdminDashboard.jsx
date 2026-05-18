@@ -12,9 +12,39 @@ import DirectionsBusIcon from "@mui/icons-material/DirectionsBus";
 import PersonIcon from "@mui/icons-material/Person";
 import RouteIcon from "@mui/icons-material/Route";
 import TrendingUpIcon from "@mui/icons-material/TrendingUp";
-// Navbar is rendered globally in App.jsx; remove local import
 import Sidebar from "../components/Layout/Sidebar";
 import { api } from "../services/api";
+import socketService from "../services/socket";
+
+const StatCard = ({ title, value, icon, color }) => (
+  <Card
+    elevation={3}
+    sx={{ borderRadius: 2, boxShadow: 3, bgcolor: "background.paper" }}
+  >
+    <CardContent>
+      <Box display="flex" justifyContent="space-between" alignItems="center">
+        <Box>
+          <Typography variant="body2" color="text.secondary">
+            {title}
+          </Typography>
+          <Typography variant="h4" fontWeight="700">
+            {value}
+          </Typography>
+        </Box>
+        <Box
+          sx={{
+            borderRadius: "50%",
+            p: 1.5,
+            backgroundColor: (theme) =>
+              theme.palette[color]?.light || theme.palette.primary.light,
+          }}
+        >
+          {icon}
+        </Box>
+      </Box>
+    </CardContent>
+  </Card>
+);
 
 const AdminDashboard = () => {
   const [stats, setStats] = useState({
@@ -23,10 +53,22 @@ const AdminDashboard = () => {
     totalRoutes: 0,
     activeBuses: 0,
   });
-  const [loading, setLoading] = useState(true);
+  const [issues, setIssues] = useState([]);
 
   useEffect(() => {
     fetchStats();
+    fetchIssues();
+
+    // setup realtime listeners
+    socketService.connect();
+    const handleNew = (issue) => setIssues((s) => [issue, ...(s || [])]);
+    socketService.onNewIssue(handleNew);
+    const s = socketService.getSocket();
+    if (s && s.emit) s.emit("join-admin");
+
+    return () => {
+      socketService.offNewIssue();
+    };
   }, []);
 
   const fetchStats = async () => {
@@ -44,74 +86,37 @@ const AdminDashboard = () => {
         totalRoutes: routes.data.length,
         activeBuses: activeBuses.data.count,
       });
-    } catch (error) {
-      console.error("Failed to fetch stats:", error);
-    } finally {
-      setLoading(false);
+    } catch (err) {
+      console.error("Failed to fetch stats", err);
     }
   };
 
-  const StatCard = ({ title, value, icon, color }) => (
-    <Card
-      className="bg-white dark:bg-slate-800 rounded-xl shadow-md hover:shadow-lg transition-shadow"
-      elevation={3}
-    >
-      <CardContent>
-        <Box display="flex" justifyContent="space-between" alignItems="center">
-          <Box>
-            <Typography
-              color="text.secondary"
-              variant="body2"
-              gutterBottom
-              className="text-sm text-slate-500 dark:text-slate-300"
-            >
-              {title}
-            </Typography>
-            <Typography variant="h3" fontWeight="bold" className="text-3xl">
-              {value}
-            </Typography>
-          </Box>
-          <Box
-            className="rounded-full p-3"
-            sx={{
-              backgroundColor: (theme) =>
-                theme.palette[color]?.light || theme.palette.primary.light,
-              display: "flex",
-              alignItems: "center",
-              justifyContent: "center",
-            }}
-          >
-            {icon}
-          </Box>
-        </Box>
-      </CardContent>
-    </Card>
-  );
+  const fetchIssues = async () => {
+    try {
+      const res = await api.get("/issues");
+      setIssues(res.data || []);
+    } catch (err) {
+      console.error("Failed to fetch issues", err);
+    }
+  };
 
   return (
-    <Box className="min-h-screen bg-gray-50 dark:bg-slate-900 text-slate-900 dark:text-slate-100">
-      <Box className="flex">
+    <Box
+      sx={{
+        minHeight: "100vh",
+        bgcolor: "background.default",
+        color: "text.primary",
+      }}
+    >
+      <Box sx={{ display: "flex" }}>
         <Sidebar />
         <Box
           component="main"
           sx={{ flexGrow: 1, ml: "240px", p: 3, pt: "80px" }}
         >
           <Container maxWidth="lg">
-            <Typography
-              variant="h4"
-              gutterBottom
-              fontWeight="bold"
-              className="page-title"
-            >
+            <Typography variant="h4" gutterBottom fontWeight={700}>
               Admin Dashboard
-            </Typography>
-            <Typography
-              variant="body1"
-              color="text.secondary"
-              paragraph
-              className="page-subtitle"
-            >
-              Overview of your bus management system
             </Typography>
 
             <Grid container spacing={3} sx={{ mt: 2 }}>
@@ -119,46 +124,31 @@ const AdminDashboard = () => {
                 <StatCard
                   title="Total Buses"
                   value={stats.totalBuses}
-                  icon={
-                    <DirectionsBusIcon
-                      sx={{ fontSize: 40, color: "primary.main" }}
-                    />
-                  }
+                  icon={<DirectionsBusIcon sx={{ fontSize: 36 }} />}
                   color="primary"
                 />
               </Grid>
-
               <Grid item xs={12} sm={6} md={3}>
                 <StatCard
                   title="Total Drivers"
                   value={stats.totalDrivers}
-                  icon={
-                    <PersonIcon sx={{ fontSize: 40, color: "success.main" }} />
-                  }
+                  icon={<PersonIcon sx={{ fontSize: 36 }} />}
                   color="success"
                 />
               </Grid>
-
               <Grid item xs={12} sm={6} md={3}>
                 <StatCard
                   title="Total Routes"
                   value={stats.totalRoutes}
-                  icon={
-                    <RouteIcon sx={{ fontSize: 40, color: "warning.main" }} />
-                  }
+                  icon={<RouteIcon sx={{ fontSize: 36 }} />}
                   color="warning"
                 />
               </Grid>
-
               <Grid item xs={12} sm={6} md={3}>
                 <StatCard
                   title="Active Buses"
                   value={stats.activeBuses}
-                  icon={
-                    <TrendingUpIcon
-                      sx={{ fontSize: 40, color: "error.main" }}
-                    />
-                  }
+                  icon={<TrendingUpIcon sx={{ fontSize: 36 }} />}
                   color="error"
                 />
               </Grid>
@@ -167,9 +157,7 @@ const AdminDashboard = () => {
             <Grid container spacing={3} sx={{ mt: 3 }}>
               <Grid item xs={12} md={6}>
                 <Paper sx={{ p: 3 }}>
-                  <Typography variant="h6" gutterBottom>
-                    Recent Activities
-                  </Typography>
+                  <Typography variant="h6">Recent Activities</Typography>
                   <Typography variant="body2" color="text.secondary">
                     No recent activities to display
                   </Typography>
@@ -178,9 +166,7 @@ const AdminDashboard = () => {
 
               <Grid item xs={12} md={6}>
                 <Paper sx={{ p: 3 }}>
-                  <Typography variant="h6" gutterBottom>
-                    System Status
-                  </Typography>
+                  <Typography variant="h6">System Status</Typography>
                   <Box sx={{ mt: 2 }}>
                     <Box display="flex" justifyContent="space-between" mb={1}>
                       <Typography variant="body2">Bus Utilization</Typography>
@@ -205,6 +191,38 @@ const AdminDashboard = () => {
                       </Typography>
                     </Box>
                   </Box>
+                </Paper>
+              </Grid>
+            </Grid>
+
+            <Grid container spacing={3} sx={{ mt: 3 }}>
+              <Grid item xs={12}>
+                <Paper sx={{ p: 2 }}>
+                  <Typography variant="h6" gutterBottom>
+                    Issue Reports
+                  </Typography>
+                  {issues.length === 0 ? (
+                    <Typography variant="body2">No reports yet.</Typography>
+                  ) : (
+                    issues.map((it) => (
+                      <Paper key={it._id} sx={{ p: 2, mb: 1 }}>
+                        <Typography variant="subtitle2">
+                          {it.bus?.busNumber} — {it.bus?.busName} —{" "}
+                          {it.issueType}
+                        </Typography>
+                        <Typography variant="body2" color="text.secondary">
+                          Driver: {it.driver?.name || "N/A"} —{" "}
+                          {it.driver?.phone || ""}
+                        </Typography>
+                        <Typography variant="body2" sx={{ mt: 1 }}>
+                          {it.message}
+                        </Typography>
+                        <Typography variant="caption" color="text.secondary">
+                          {new Date(it.createdAt).toLocaleString()}
+                        </Typography>
+                      </Paper>
+                    ))
+                  )}
                 </Paper>
               </Grid>
             </Grid>

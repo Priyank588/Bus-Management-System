@@ -9,11 +9,13 @@ import {
   Chip,
   Stack,
   IconButton,
+  CircularProgress,
 } from "@mui/material";
 import AddIcon from "@mui/icons-material/Add";
 import DeleteIcon from "@mui/icons-material/Delete";
 import { api } from "../../services/api";
 import { searchNominatim, forwardGeocodeSingle } from "../../services/osm";
+import GoogleMaps from "../../services/googleMaps";
 
 const RouteForm = ({ route, onSuccess, onCancel }) => {
   const [formData, setFormData] = useState({
@@ -29,9 +31,12 @@ const RouteForm = ({ route, onSuccess, onCancel }) => {
   const [loading, setLoading] = useState(false);
   const [startSuggestions, setStartSuggestions] = useState([]);
   const [endSuggestions, setEndSuggestions] = useState([]);
+  const [startLoading, setStartLoading] = useState(false);
+  const [endLoading, setEndLoading] = useState(false);
   const startTimerRef = useRef(null);
   const endTimerRef = useRef(null);
   const [stopSuggestions, setStopSuggestions] = useState([]);
+  const [stopLoading, setStopLoading] = useState([]);
   const stopTimersRef = useRef({});
 
   const weekDays = [
@@ -45,6 +50,16 @@ const RouteForm = ({ route, onSuccess, onCancel }) => {
   ];
 
   useEffect(() => {
+    // Try to load Google Maps API if a key is provided; fallback to OSM when not available
+    const key =
+      process.env.REACT_APP_GOOGLE_MAPS_API_KEY ||
+      window?.REACT_APP_GOOGLE_MAPS_API_KEY;
+    if (key) {
+      GoogleMaps.load(key).catch((e) => {
+        console.warn("Google Maps failed to load, falling back to OSM:", e);
+      });
+    }
+
     if (route) {
       setFormData({
         routeName: route.routeName || "",
@@ -62,6 +77,7 @@ const RouteForm = ({ route, onSuccess, onCancel }) => {
         arrivalTime: route.arrivalTime || "",
       });
       setStopSuggestions((route.intermediateStops || []).map(() => []));
+      setStopLoading((route.intermediateStops || []).map(() => false));
     }
   }, [route]);
 
@@ -118,6 +134,7 @@ const RouteForm = ({ route, onSuccess, onCancel }) => {
       ],
     });
     setStopSuggestions((prev) => [...prev, []]);
+    setStopLoading((prev) => [...prev, false]);
   };
 
   const removeIntermediateStop = (index) => {
@@ -128,6 +145,7 @@ const RouteForm = ({ route, onSuccess, onCancel }) => {
       ),
     });
     setStopSuggestions((prev) => prev.filter((_, i) => i !== index));
+    setStopLoading((prev) => prev.filter((_, i) => i !== index));
     if (stopTimersRef.current[index]) {
       clearTimeout(stopTimersRef.current[index]);
       delete stopTimersRef.current[index];
@@ -144,7 +162,7 @@ const RouteForm = ({ route, onSuccess, onCancel }) => {
     setFormData({ ...formData, intermediateStops: stops });
   };
 
-  const searchStops = (query, index) => {
+  const searchStops = async (query, index) => {
     if (!query) {
       setStopSuggestions((prev) => {
         const next = [...prev];
@@ -153,31 +171,60 @@ const RouteForm = ({ route, onSuccess, onCancel }) => {
       });
       return;
     }
-    const q = `${query} Madhya Pradesh, India`;
-    fetch(
-      `https://nominatim.openstreetmap.org/search?format=json&addressdetails=1&limit=8&countrycodes=IN&q=${encodeURIComponent(
-        q
-      )}`
-    )
-      .then((res) => res.json())
-      .then((data) => {
+
+    setStopLoading((prev) => {
+      const next = [...prev];
+      next[index] = true;
+      return next;
+    });
+
+    try {
+      // Prefer Google Places autocomplete when available
+      if (GoogleMaps.isLoaded()) {
+        const preds = await GoogleMaps.autocompletePredictions(query, {
+          componentRestrictions: { country: "in" },
+        });
+        const mapped = (preds || []).map((p) => ({
+          display_name: p.description,
+          place_id: p.place_id,
+        }));
+        setStopSuggestions((prev) => {
+          const next = [...prev];
+          next[index] = mapped || [];
+          return next;
+        });
+      } else {
+        const q = `${query}, Bhopal, Madhya Pradesh, India`;
+        const data = await searchNominatim(q, {
+          limit: 8,
+          countrycodes: "IN",
+        });
         setStopSuggestions((prev) => {
           const next = [...prev];
           next[index] = data || [];
           return next;
         });
-      })
-      .catch(() => {
-        setStopSuggestions((prev) => {
-          const next = [...prev];
-          next[index] = [];
-          return next;
-        });
+      }
+    } catch (e) {
+      console.error("Search error:", e);
+      setStopSuggestions((prev) => {
+        const next = [...prev];
+        next[index] = [];
+        return next;
       });
+    } finally {
+      setStopLoading((prev) => {
+        const next = [...prev];
+        next[index] = false;
+        return next;
+      });
+    }
   };
 
   useEffect(() => {
     return () => {
+      if (startTimerRef.current) clearTimeout(startTimerRef.current);
+      if (endTimerRef.current) clearTimeout(endTimerRef.current);
       Object.values(stopTimersRef.current).forEach((t) => clearTimeout(t));
     };
   }, []);
@@ -229,29 +276,64 @@ const RouteForm = ({ route, onSuccess, onCancel }) => {
       <Autocomplete
         freeSolo
         options={startSuggestions}
-        getOptionLabel={(option) =>
-          option.display_name ? option.display_name : option
-        }
+        loading={startLoading}
+        getOptionLabel={(option) => {
+          if (!option) return "";
+          if (typeof option === "string") return option;
+          return (
+            option.display_name ||
+            option.address?.name ||
+            String(option.lat + ", " + option.lon) ||
+            ""
+          );
+        }}
+        isOptionEqualToValue={(option, value) => {
+          if (!option || !value) return false;
+          // compare by place_id when available, otherwise by display_name
+          if (option.place_id && value.place_id)
+            return option.place_id === value.place_id;
+          return (
+            (option.display_name || option.address?.name) ===
+            (value.display_name || value.address?.name || value)
+          );
+        }}
         inputValue={formData.startLocation.name}
         onInputChange={(e, value, reason) => {
           handleLocationChange("startLocation", "name", value);
           if (startTimerRef.current) clearTimeout(startTimerRef.current);
           if (!value) {
             setStartSuggestions([]);
+            setStartLoading(false);
             return;
           }
+          setStartLoading(true);
           startTimerRef.current = setTimeout(async () => {
             try {
-              const q = `${value} Madhya Pradesh, India`;
-              const data = await searchNominatim(q, {
-                limit: 8,
-                countrycodes: "IN",
-              });
-              setStartSuggestions(data || []);
+              // If Google Maps is available, use Places autocomplete
+              if (GoogleMaps.isLoaded()) {
+                const preds = await GoogleMaps.autocompletePredictions(value, {
+                  componentRestrictions: { country: "in" },
+                });
+                const mapped = (preds || []).map((p) => ({
+                  display_name: p.description,
+                  place_id: p.place_id,
+                }));
+                setStartSuggestions(mapped);
+              } else {
+                const q = `${value}, Bhopal, Madhya Pradesh, India`;
+                const data = await searchNominatim(q, {
+                  limit: 8,
+                  countrycodes: "IN",
+                });
+                setStartSuggestions(data || []);
+              }
             } catch (e) {
+              console.error("Search error:", e);
               setStartSuggestions([]);
+            } finally {
+              setStartLoading(false);
             }
-          }, 300);
+          }, 500); // Increased debounce to 500ms
         }}
         onChange={(e, value) => {
           if (!value) return;
@@ -276,12 +358,33 @@ const RouteForm = ({ route, onSuccess, onCancel }) => {
           if (typeof value === "string") {
             (async () => {
               try {
-                const q = `${value} Madhya Pradesh, India`;
-                const res = await forwardGeocodeSingle(q, {
-                  countrycodes: "IN",
-                });
-                applyResult(res);
-              } catch (e) {}
+                if (GoogleMaps.isLoaded()) {
+                  const details = await GoogleMaps.geocodeAddress(
+                    `${value}, Bhopal, Madhya Pradesh, India`
+                  );
+                  applyResult(details || null);
+                } else {
+                  const q = `${value}, Bhopal, Madhya Pradesh, India`;
+                  const res = await forwardGeocodeSingle(q, {
+                    countrycodes: "IN",
+                  });
+                  applyResult(res);
+                }
+              } catch (e) {
+                console.error("Geocode error:", e);
+              }
+            })();
+          } else if (value.place_id) {
+            // Google place selection
+            (async () => {
+              try {
+                const details = await GoogleMaps.getPlaceDetails(
+                  value.place_id
+                );
+                applyResult(details || null);
+              } catch (e) {
+                console.error("Place details error", e);
+              }
             })();
           } else if (value.lat && value.lon) {
             applyResult(value);
@@ -294,6 +397,17 @@ const RouteForm = ({ route, onSuccess, onCancel }) => {
             required
             margin="normal"
             fullWidth
+            InputProps={{
+              ...params.InputProps,
+              endAdornment: (
+                <>
+                  {startLoading ? (
+                    <CircularProgress color="inherit" size={20} />
+                  ) : null}
+                  {params.InputProps.endAdornment}
+                </>
+              ),
+            }}
           />
         )}
       />
@@ -330,29 +444,62 @@ const RouteForm = ({ route, onSuccess, onCancel }) => {
       <Autocomplete
         freeSolo
         options={endSuggestions}
-        getOptionLabel={(option) =>
-          option.display_name ? option.display_name : option
-        }
+        loading={endLoading}
+        getOptionLabel={(option) => {
+          if (!option) return "";
+          if (typeof option === "string") return option;
+          return (
+            option.display_name ||
+            option.address?.name ||
+            String(option.lat + ", " + option.lon) ||
+            ""
+          );
+        }}
+        isOptionEqualToValue={(option, value) => {
+          if (!option || !value) return false;
+          if (option.place_id && value.place_id)
+            return option.place_id === value.place_id;
+          return (
+            (option.display_name || option.address?.name) ===
+            (value.display_name || value.address?.name || value)
+          );
+        }}
         inputValue={formData.endLocation.name}
         onInputChange={(e, value, reason) => {
           handleLocationChange("endLocation", "name", value);
           if (endTimerRef.current) clearTimeout(endTimerRef.current);
           if (!value) {
             setEndSuggestions([]);
+            setEndLoading(false);
             return;
           }
+          setEndLoading(true);
           endTimerRef.current = setTimeout(async () => {
             try {
-              const q = `${value} Madhya Pradesh, India`;
-              const data = await searchNominatim(q, {
-                limit: 8,
-                countrycodes: "IN",
-              });
-              setEndSuggestions(data || []);
+              if (GoogleMaps.isLoaded()) {
+                const preds = await GoogleMaps.autocompletePredictions(value, {
+                  componentRestrictions: { country: "in" },
+                });
+                const mapped = (preds || []).map((p) => ({
+                  display_name: p.description,
+                  place_id: p.place_id,
+                }));
+                setEndSuggestions(mapped);
+              } else {
+                const q = `${value}, Bhopal, Madhya Pradesh, India`;
+                const data = await searchNominatim(q, {
+                  limit: 8,
+                  countrycodes: "IN",
+                });
+                setEndSuggestions(data || []);
+              }
             } catch (e) {
+              console.error("Search error:", e);
               setEndSuggestions([]);
+            } finally {
+              setEndLoading(false);
             }
-          }, 300);
+          }, 500); // Increased debounce to 500ms
         }}
         onChange={(e, value) => {
           if (!value) return;
@@ -375,15 +522,17 @@ const RouteForm = ({ route, onSuccess, onCancel }) => {
           };
 
           if (typeof value === "string") {
-            const q = `${value} Madhya Pradesh, India`;
-            fetch(
-              `https://nominatim.openstreetmap.org/search?format=json&addressdetails=1&limit=1&countrycodes=IN&q=${encodeURIComponent(
-                q
-              )}`
-            )
-              .then((r) => r.json())
-              .then((arr) => applyResult(arr && arr[0]))
-              .catch(() => {});
+            (async () => {
+              try {
+                const q = `${value}, Bhopal, Madhya Pradesh, India`;
+                const res = await forwardGeocodeSingle(q, {
+                  countrycodes: "IN",
+                });
+                applyResult(res);
+              } catch (e) {
+                console.error("Geocode error:", e);
+              }
+            })();
           } else if (value.lat && value.lon) {
             applyResult(value);
           }
@@ -395,6 +544,17 @@ const RouteForm = ({ route, onSuccess, onCancel }) => {
             required
             margin="normal"
             fullWidth
+            InputProps={{
+              ...params.InputProps,
+              endAdornment: (
+                <>
+                  {endLoading ? (
+                    <CircularProgress color="inherit" size={20} />
+                  ) : null}
+                  {params.InputProps.endAdornment}
+                </>
+              ),
+            }}
           />
         )}
       />
@@ -453,9 +613,26 @@ const RouteForm = ({ route, onSuccess, onCancel }) => {
           <Autocomplete
             freeSolo
             options={stopSuggestions[index] || []}
-            getOptionLabel={(option) =>
-              option.display_name ? option.display_name : option
-            }
+            loading={stopLoading[index]}
+            getOptionLabel={(option) => {
+              if (!option) return "";
+              if (typeof option === "string") return option;
+              return (
+                option.display_name ||
+                option.address?.name ||
+                String(option.lat + ", " + option.lon) ||
+                ""
+              );
+            }}
+            isOptionEqualToValue={(option, value) => {
+              if (!option || !value) return false;
+              if (option.place_id && value.place_id)
+                return option.place_id === value.place_id;
+              return (
+                (option.display_name || option.address?.name) ===
+                (value.display_name || value.address?.name || value)
+              );
+            }}
             inputValue={stop.stopName}
             onInputChange={(e, value) => {
               handleStopChange(index, "stopName", value);
@@ -467,11 +644,16 @@ const RouteForm = ({ route, onSuccess, onCancel }) => {
                   next[index] = [];
                   return next;
                 });
+                setStopLoading((prev) => {
+                  const next = [...prev];
+                  next[index] = false;
+                  return next;
+                });
                 return;
               }
               stopTimersRef.current[index] = setTimeout(
                 () => searchStops(value, index),
-                300
+                500 // Increased debounce to 500ms
               );
             }}
             onChange={(e, value) => {
@@ -497,12 +679,32 @@ const RouteForm = ({ route, onSuccess, onCancel }) => {
               if (typeof value === "string") {
                 (async () => {
                   try {
-                    const q = `${value} Madhya Pradesh, India`;
-                    const res = await forwardGeocodeSingle(q, {
-                      countrycodes: "IN",
-                    });
-                    applyResult(res);
-                  } catch (e) {}
+                    if (GoogleMaps.isLoaded()) {
+                      const details = await GoogleMaps.geocodeAddress(
+                        `${value}, Bhopal, Madhya Pradesh, India`
+                      );
+                      applyResult(details || null);
+                    } else {
+                      const q = `${value}, Bhopal, Madhya Pradesh, India`;
+                      const res = await forwardGeocodeSingle(q, {
+                        countrycodes: "IN",
+                      });
+                      applyResult(res);
+                    }
+                  } catch (e) {
+                    console.error("Geocode error:", e);
+                  }
+                })();
+              } else if (value.place_id) {
+                (async () => {
+                  try {
+                    const details = await GoogleMaps.getPlaceDetails(
+                      value.place_id
+                    );
+                    applyResult(details || null);
+                  } catch (e) {
+                    console.error("Place details error", e);
+                  }
                 })();
               } else if (value.lat && value.lon) {
                 applyResult(value);
@@ -514,6 +716,17 @@ const RouteForm = ({ route, onSuccess, onCancel }) => {
                 label="Stop Name"
                 margin="dense"
                 fullWidth
+                InputProps={{
+                  ...params.InputProps,
+                  endAdornment: (
+                    <>
+                      {stopLoading[index] ? (
+                        <CircularProgress color="inherit" size={20} />
+                      ) : null}
+                      {params.InputProps.endAdornment}
+                    </>
+                  ),
+                }}
               />
             )}
           />

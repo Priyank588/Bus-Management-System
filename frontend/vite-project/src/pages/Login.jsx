@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState } from "react";
 import {
   Box,
   TextField,
@@ -6,18 +6,18 @@ import {
   Typography,
   Alert,
   Container,
-  Paper
-} from '@mui/material';
-import DirectionsBusIcon from '@mui/icons-material/DirectionsBus';
-import { useAuth } from '../context/AuthContext';
-import { useNavigate } from 'react-router-dom';
+  Paper,
+} from "@mui/material";
+import DirectionsBusIcon from "@mui/icons-material/DirectionsBus";
+import { useAuth } from "../context/AuthContext";
+import { useNavigate } from "react-router-dom";
 
-const Login = () => {
+const Login = ({ presetEmail = "", title = "Sign in" }) => {
   const [formData, setFormData] = useState({
-    email: '',
-    password: ''
+    email: presetEmail || "",
+    password: "",
   });
-  const [error, setError] = useState('');
+  const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
   const { login } = useAuth();
   const navigate = useNavigate();
@@ -25,34 +25,36 @@ const Login = () => {
   const handleChange = (e) => {
     setFormData({
       ...formData,
-      [e.target.name]: e.target.value
+      [e.target.name]: e.target.value,
     });
   };
 
   const handleSubmit = async (e) => {
     e.preventDefault();
-    setError('');
+    setError("");
     setLoading(true);
 
     try {
       const user = await login(formData.email, formData.password);
-      
+
       // Redirect based on role
       switch (user.role) {
-        case 'admin':
-          navigate('/admin/dashboard');
+        case "admin":
+          navigate("/admin/dashboard");
           break;
-        case 'student':
-          navigate('/student/dashboard');
+        case "student":
+          navigate("/student/dashboard");
           break;
-        case 'driver':
-          navigate('/driver/dashboard');
+        case "driver":
+          navigate("/driver/dashboard");
           break;
         default:
-          navigate('/');
+          navigate("/");
       }
     } catch (err) {
-      setError(err.response?.data?.message || 'Login failed. Please try again.');
+      setError(
+        err.response?.data?.message || "Login failed. Please try again."
+      );
     } finally {
       setLoading(false);
     }
@@ -63,12 +65,14 @@ const Login = () => {
       <Container maxWidth="sm">
         <Paper elevation={6} sx={{ p: 4, borderRadius: 3 }}>
           <Box className="login-header">
-            <DirectionsBusIcon sx={{ fontSize: 60, color: 'primary.main', mb: 2 }} />
+            <DirectionsBusIcon
+              sx={{ fontSize: 60, color: "primary.main", mb: 2 }}
+            />
             <Typography variant="h4" component="h1" fontWeight="bold">
               College Bus Management
             </Typography>
             <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }}>
-              Sign in to your account
+              {title}
             </Typography>
           </Box>
 
@@ -110,10 +114,10 @@ const Login = () => {
               disabled={loading}
               sx={{ mt: 3, mb: 2, py: 1.5 }}
             >
-              {loading ? 'Signing in...' : 'Sign In'}
+              {loading ? "Signing in..." : "Sign In"}
             </Button>
 
-            <Box sx={{ mt: 3, p: 2, bgcolor: 'grey.100', borderRadius: 1 }}>
+            <Box sx={{ mt: 3, p: 2, bgcolor: "grey.100", borderRadius: 1 }}>
               <Typography variant="body2" color="text.secondary" gutterBottom>
                 <strong>Demo Credentials:</strong>
               </Typography>

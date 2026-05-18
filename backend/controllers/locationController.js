@@ -1,7 +1,7 @@
 const BusLocation = require('../models/BusLocation');
 const Bus = require('../models/Bus');
 
-// Update bus location (called by driver)
+
 exports.updateLocation = async (req, res) => {
   try {
     const { busId, latitude, longitude, speed, heading } = req.body;

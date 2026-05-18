@@ -1,11 +1,11 @@
 const Bus = require('../models/Bus');
 
-// Add new bus
+
 exports.addBus = async (req, res) => {
   try {
     const { busNumber, busName, totalSeats, assignedDriver, assignedRoute } = req.body;
 
-    // Check if bus number already exists
+   
     const existingBus = await Bus.findOne({ busNumber });
     if (existingBus) {
       return res.status(400).json({ message: 'Bus number already exists' });
@@ -26,7 +26,7 @@ exports.addBus = async (req, res) => {
   }
 };
 
-// Get all buses
+
 exports.getAllBuses = async (req, res) => {
   try {
     const buses = await Bus.find()

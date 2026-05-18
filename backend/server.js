@@ -50,6 +50,7 @@ const startServer = async () => {
   app.use("/api/drivers", require("./routes/driver"));
   app.use("/api/routes", require("./routes/route"));
   app.use("/api/location", require("./routes/location"));
+  app.use("/api/issues", require("./routes/issue"));
 
   // Health check
   app.get("/api/health", (req, res) => {
