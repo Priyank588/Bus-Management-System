@@ -1,21 +1,14 @@
 import React from "react";
 import { Paper, Typography } from "@mui/material";
-import LeafletRouteMap from "./LeafletRouteMap";
-import GoogleRouteMap from "./GoogleRouteMap";
-import GoogleMaps from "../../services/googleMaps";
+import BusRouteMap from "./BusRouteMap";
 
 const RouteMap = ({ route }) => {
   return (
     <Paper sx={{ p: 2 }}>
       <Typography variant="body2" color="text.secondary" sx={{ mb: 1 }}>
-        Map
+        Route map (MapTiler + OSRM)
       </Typography>
-      {process.env.REACT_APP_GOOGLE_MAPS_API_KEY ||
-      window?.REACT_APP_GOOGLE_MAPS_API_KEY ? (
-        <GoogleRouteMap route={route} />
-      ) : (
-        <LeafletRouteMap route={route} />
-      )}
+      <BusRouteMap route={route} />
     </Paper>
   );
 };

@@ -7,6 +7,8 @@ import {
   Box,
   IconButton,
   Tooltip,
+  alpha,
+  useTheme,
 } from "@mui/material";
 import { useNavigate, useLocation } from "react-router-dom";
 import { useAuth } from "../../context/AuthContext";
@@ -21,141 +23,95 @@ import { useLanguage } from "../../context/LanguageContext";
 const Navbar = () => {
   const { user, logout } = useAuth();
   const navigate = useNavigate();
-  const { theme, toggleTheme } = useThemeContext();
+  const { theme: mode, toggleTheme } = useThemeContext();
   const { lang, setLang, t } = useLanguage();
   const location = useLocation();
+  const theme = useTheme();
+  const isDark = mode === "dark";
 
   const handleLogout = () => {
     logout();
     navigate("/login");
   };
 
-  const handleLangToggle = () => setLang(lang === "en" ? "hi" : "en");
-
   return (
     <AppBar
       position="fixed"
-      elevation={3}
+      elevation={0}
       sx={{
-        zIndex: (theme) => theme.zIndex.drawer + 2,
-        bgcolor:
-          theme === "dark"
-            ? "#1f2937" // keep dark mode dark
-            : "linear-gradient(90deg, #60a5fa, #3b82f6)", // light blue gradient
-        color: theme === "dark" ? "#f9fafb" : "#f9fafb", // white text on blue
-        transition: "all 0.3s ease",
+        zIndex: theme.zIndex.drawer + 2,
+        bgcolor: isDark ? alpha("#0b1020", 0.85) : alpha("#fff", 0.8),
+        backdropFilter: "blur(16px)",
+        borderBottom: `1px solid ${alpha(isDark ? "#fff" : "#0f172a", 0.08)}`,
+        color: "text.primary",
       }}
     >
-      <Toolbar sx={{ minHeight: 64, px: 2 }}>
-        <Box sx={{ width: "100%", display: "flex", alignItems: "center" }}>
-          {/* Logo & Title */}
-          <Box sx={{ display: "flex", alignItems: "center", gap: 2 }}>
-            <Box
-              sx={{
-                width: 40,
-                height: 40,
-                borderRadius: 1.5,
-                background: "rgba(255,255,255,0.2)",
-                display: "flex",
-                alignItems: "center",
-                justifyContent: "center",
-              }}
-            >
-              <DirectionsBusIcon sx={{ color: "#fff" }} />
-            </Box>
-            <Typography
-              variant="h6"
-              component="div"
-              sx={{ color: "#fff", fontWeight: 700 }}
-            >
-              {t ? t("title") : "College Bus Management"}
-            </Typography>
-          </Box>
-
-          {/* Right Controls */}
+      <Toolbar sx={{ minHeight: 64 }}>
+        <Box
+          sx={{ display: "flex", alignItems: "center", gap: 1.5, cursor: "pointer" }}
+          onClick={() => navigate("/home")}
+        >
           <Box
             sx={{
-              ml: "auto",
+              width: 40,
+              height: 40,
+              borderRadius: 2,
+              background: "linear-gradient(135deg, #4f46e5, #06b6d4)",
               display: "flex",
               alignItems: "center",
-              gap: 1,
-              flexWrap: "wrap",
+              justifyContent: "center",
+              color: "#fff",
             }}
           >
-            {/* Navigation Links */}
-            <Button color="inherit" onClick={() => navigate("/home")}>
-              Home
-            </Button>
-            {/* Show role-specific login links only when not authenticated */}
-            {!user && (
-              <>
-                <Button
-                  color="inherit"
-                  onClick={() => navigate("/login/admin")}
-                >
-                  Admin Login
-                </Button>
-                <Button
-                  color="inherit"
-                  onClick={() => navigate("/login/student")}
-                >
-                  Student Login
-                </Button>
-                <Button
-                  color="inherit"
-                  onClick={() => navigate("/login/driver")}
-                >
-                  Driver Login
-                </Button>
-              </>
-            )}
-            {/* User Info */}
-            <Box
-              sx={{
-                mr: 2,
-                textAlign: "right",
-                minWidth: 120,
-                display: { xs: "none", sm: "block" },
-              }}
-            >
-              <Typography variant="body2" sx={{ color: "#fff" }}>
-                {user ? `${t ? t("welcome") : "Welcome"}, ${user.name}` : ""}
-              </Typography>
-              <Typography
-                variant="caption"
-                sx={{ color: "rgba(255,255,255,0.8)" }}
-              >
-                {user?.role ? `(${user.role})` : ""}
-              </Typography>
-            </Box>
-
-            {/* Theme Toggle */}
-            <Tooltip
-              title={theme === "dark" ? "Switch to light" : "Switch to dark"}
-            >
-              <IconButton color="inherit" onClick={toggleTheme}>
-                {theme === "dark" ? <Brightness7Icon /> : <Brightness4Icon />}
-              </IconButton>
-            </Tooltip>
-
-            {/* Language Toggle */}
-            <Tooltip title="Change language">
-              <IconButton color="inherit" onClick={handleLangToggle}>
-                <TranslateIcon />
-              </IconButton>
-            </Tooltip>
-
-            {/* Logout (hidden on Home page) */}
-            {location.pathname !== "/home" && (
-              <Button
-                color="inherit"
-                startIcon={<LogoutIcon />}
-                onClick={handleLogout}
-              >
-                {t ? t("logout") : "Logout"}
-              </Button>
-            )}
+            <DirectionsBusIcon fontSize="small" />
           </Box>
+          <Typography variant="h6" fontWeight={800} sx={{ display: { xs: "none", sm: "block" } }}>
+            {t ? t("title") : "College Bus Management"}
+          </Typography>
+        </Box>
+
+        <Box sx={{ ml: "auto", display: "flex", alignItems: "center", gap: 0.5 }}>
+          <Button color="inherit" onClick={() => navigate("/home")} sx={{ fontWeight: 600 }}>
+            Home
+          </Button>
+          {!user && (
+            <>
+              <Button color="inherit" onClick={() => navigate("/login/admin")}>
+                Admin
+              </Button>
+              <Button color="inherit" onClick={() => navigate("/login/student")}>
+                Student
+              </Button>
+              <Button color="inherit" onClick={() => navigate("/login/driver")}>
+                Driver
+              </Button>
+            </>
+          )}
+          {user && (
+            <Typography variant="body2" sx={{ mr: 1, display: { xs: "none", md: "block" } }} color="text.secondary">
+              {user.name} · {user.role}
+            </Typography>
+          )}
+          <Tooltip title={isDark ? "Light mode" : "Dark mode"}>
+            <IconButton onClick={toggleTheme} color="inherit">
+              {isDark ? <Brightness7Icon /> : <Brightness4Icon />}
+            </IconButton>
+          </Tooltip>
+          <Tooltip title="Language">
+            <IconButton color="inherit" onClick={() => setLang(lang === "en" ? "hi" : "en")}>
+              <TranslateIcon />
+            </IconButton>
+          </Tooltip>
+          {location.pathname !== "/home" && user && (
+            <Button
+              color="inherit"
+              startIcon={<LogoutIcon />}
+              onClick={handleLogout}
+              sx={{ fontWeight: 600 }}
+            >
+              Logout
+            </Button>
+          )}
         </Box>
       </Toolbar>
     </AppBar>

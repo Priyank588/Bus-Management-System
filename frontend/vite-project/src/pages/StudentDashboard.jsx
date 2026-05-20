@@ -20,6 +20,7 @@ import { useAuth } from "../context/AuthContext";
 import { useNavigate } from "react-router-dom";
 import { api } from "../services/api";
 import RoutePreviewModal from "../components/Maps/RoutePreviewModal";
+import PageShell from "../components/ui/PageShell";
 import socketService from "../services/socket";
 import {
   TextField,
@@ -179,18 +180,12 @@ const StudentDashboard = () => {
   }
 
   return (
-    <Box
-      sx={{
-        minHeight: "100vh",
-        bgcolor: "background.default",
-        color: "text.primary",
-      }}
+    <PageShell
+      title="Student Dashboard"
+      subtitle="Track buses, view routes, and report issues"
+      withSidebar={false}
+      maxWidth="lg"
     >
-      <Container sx={{ py: 3, mx: "auto", p: 6 }}>
-        <Typography variant="h5" gutterBottom>
-          Student Dashboard
-        </Typography>
-
         <Box sx={{ my: 2 }}>
           <TextField
             fullWidth
@@ -597,13 +592,12 @@ const StudentDashboard = () => {
             </Paper>
           </Grid>
         </Grid>
-      </Container>
       <RoutePreviewModal
         open={routeModalOpen}
         onClose={closeRouteModal}
         route={routeModalData}
       />
-    </Box>
+    </PageShell>
   );
 };
 

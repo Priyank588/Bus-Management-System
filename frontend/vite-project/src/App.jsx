@@ -19,9 +19,11 @@ import DriverDashboard from "./pages/DriverDashboard";
 import ManageBuses from "./pages/ManageBuses";
 import ManageDrivers from "./pages/ManageDrivers";
 import ManageRoutes from "./pages/ManageRoutes";
+import ManagePlaces from "./pages/ManagePlaces";
 import LiveTracking from "./pages/LiveTracking";
 import "./App.css";
 import Navbar from "./components/Layout/Navbar";
+import theme from "./theme/theme";
 
 function App() {
   // We need to use a wrapper component to access location inside Router
@@ -31,7 +33,7 @@ function App() {
     return (
       <>
         <Navbar />
-        <Box component="main" sx={{ mt: "64px" }}>
+        <Box component="main" sx={{ mt: "64px", minHeight: 'calc(100vh - 64px)', bgcolor: 'background.default' }}>
           <Routes>
             <Route path="/login" element={<Login />} />
             <Route path="/home" element={<Home />} />
@@ -69,6 +71,14 @@ function App() {
               element={
                 <ProtectedRoute allowedRoles={["admin"]}>
                   <ManageRoutes />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="/admin/places"
+              element={
+                <ProtectedRoute allowedRoles={["admin"]}>
+                  <ManagePlaces />
                 </ProtectedRoute>
               }
             />

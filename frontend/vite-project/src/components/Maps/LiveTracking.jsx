@@ -1,11 +1,19 @@
 import React, { useEffect, useState, useRef } from "react";
+import L from "leaflet";
+import "leaflet/dist/leaflet.css";
 import { Box, Paper, Typography, Chip, Alert } from "@mui/material";
 import socketService from "../../services/socket";
+import { calculateETA, findNearestStop } from "../../utils/helpers";
+import { createMapTilerMap } from "../../services/maptiler";
+import { getMultiStopRoute } from "../../services/osrmRouting";
+import { parseRouteStops } from "../../utils/routeStops";
 import {
-  calculateDistance,
-  calculateETA,
-  findNearestStop,
-} from "../../utils/helpers";
+  STOP_MARKER_COLORS,
+  createStopCircleIcon,
+  buildBusPopupHtml,
+} from "./shared/mapMarkers";
+import { DEFAULT_MAP_CENTER, DEFAULT_MAP_ZOOM } from "../../config/mapConfig";
+import "./styles/map.css";
 
 const LeafletLiveTracking = ({ busId, route }) => {
   const [busLocation, setBusLocation] = useState(null);
@@ -15,10 +23,10 @@ const LeafletLiveTracking = ({ busId, route }) => {
   const mapInstanceRef = useRef(null);
   const busMarkerRef = useRef(null);
   const routeLayerRef = useRef(null);
+  const stopMarkersRef = useRef([]);
 
   useEffect(() => {
-    // Connect to socket
-    const socket = socketService.connect();
+    socketService.connect();
     socketService.trackBus(busId);
 
     socketService.onBusLocationUpdate((data) => {
@@ -39,50 +47,43 @@ const LeafletLiveTracking = ({ busId, route }) => {
   }, [busId]);
 
   useEffect(() => {
-    // Load Leaflet and initialize map
-    const ensureLeaflet = () => {
-      return new Promise((resolve, reject) => {
-        if (window.L) return resolve(window.L);
-        // load css
-        if (!document.getElementById("leaflet-css")) {
-          const link = document.createElement("link");
-          link.id = "leaflet-css";
-          link.rel = "stylesheet";
-          link.href = "https://unpkg.com/leaflet@1.9.4/dist/leaflet.css";
-          document.head.appendChild(link);
-        }
-        const script = document.createElement("script");
-        script.src = "https://unpkg.com/leaflet@1.9.4/dist/leaflet.js";
-        script.async = true;
-        script.onload = () => resolve(window.L);
-        script.onerror = () => reject(new Error("Failed to load Leaflet"));
-        document.body.appendChild(script);
-      });
-    };
+    if (!mapRef.current || mapInstanceRef.current) return;
 
-    let mounted = true;
-    ensureLeaflet()
-      .then((L) => {
-        if (!mounted) return;
-        if (mapInstanceRef.current) return;
-        const map = L.map(mapRef.current).setView([22.7196, 75.8577], 13);
-        mapInstanceRef.current = map;
+    const map = createMapTilerMap(L, mapRef.current, {
+      center: DEFAULT_MAP_CENTER,
+      zoom: DEFAULT_MAP_ZOOM,
+    });
+    mapInstanceRef.current = map;
 
-        L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
-          attribution: "&copy; OpenStreetMap contributors",
-        }).addTo(map);
-
-        // draw static route
-        if (route) drawRoute(L, map, route);
-      })
-      .catch((err) => console.error("Leaflet load error", err));
+    if (route) {
+      drawRoute(map, route);
+    }
 
     return () => {
-      mounted = false;
+      stopMarkersRef.current.forEach((m) => {
+        try {
+          m.remove();
+        } catch (e) {
+          /* ignore */
+        }
+      });
+      stopMarkersRef.current = [];
+
+      if (routeLayerRef.current) {
+        try {
+          routeLayerRef.current.remove();
+        } catch (e) {
+          /* ignore */
+        }
+        routeLayerRef.current = null;
+      }
+
       if (mapInstanceRef.current) {
         try {
           mapInstanceRef.current.remove();
-        } catch (e) {}
+        } catch (e) {
+          /* ignore */
+        }
         mapInstanceRef.current = null;
       }
     };
@@ -90,89 +91,66 @@ const LeafletLiveTracking = ({ busId, route }) => {
 
   useEffect(() => {
     const map = mapInstanceRef.current;
-    if (!map) return;
+    if (!map || !busLocation) return;
 
-    // update bus marker
-    if (busLocation) {
-      const L = window.L;
-      const latlng = [busLocation.lat, busLocation.lng];
-      if (busMarkerRef.current) {
-        busMarkerRef.current.setLatLng(latlng);
-      } else {
-        const icon = L.icon({
-          iconUrl:
-            "https://cdn.jsdelivr.net/gh/pointhi/leaflet-color-markers@master/img/marker-icon-violet.png",
-          iconSize: [25, 41],
-          iconAnchor: [12, 41],
-        });
-        busMarkerRef.current = L.marker(latlng, { icon })
-          .addTo(map)
-          .bindPopup("Bus");
-      }
-      map.panTo(latlng);
+    const latlng = [busLocation.lat, busLocation.lng];
+    const popupHtml = buildBusPopupHtml("Live bus", busLocation.speed);
 
-      // nearest stop and ETA
-      if (route && route.intermediateStops) {
-        const nearest = findNearestStop(busLocation, route.intermediateStops);
-        if (nearest) {
-          setNearestStop(nearest.stop);
-          setEta(calculateETA(nearest.distance, busLocation.speed || 30));
-        }
+    if (busMarkerRef.current) {
+      busMarkerRef.current.setLatLng(latlng);
+      busMarkerRef.current.setPopupContent(popupHtml);
+    } else {
+      busMarkerRef.current = L.marker(latlng, {
+        icon: createStopCircleIcon(STOP_MARKER_COLORS.bus),
+      })
+        .addTo(map)
+        .bindPopup(popupHtml);
+    }
+
+    map.panTo(latlng, { animate: true });
+
+    if (route?.intermediateStops) {
+      const nearest = findNearestStop(busLocation, route.intermediateStops);
+      if (nearest) {
+        setNearestStop(nearest.stop);
+        setEta(calculateETA(nearest.distance, busLocation.speed || 30));
       }
     }
   }, [busLocation, route]);
 
-  const drawRoute = (L, map, routeData) => {
-    if (!routeData.startLocation || !routeData.endLocation) return;
+  const drawRoute = async (map, routeData) => {
+    const stops = parseRouteStops(routeData);
+    if (stops.length < 2) return;
 
-    const safeNum = (v) => {
-      const n = parseFloat(v);
-      return Number.isFinite(n) ? n : null;
-    };
-    const path = [];
+    stopMarkersRef.current.forEach((m) => m.remove());
+    stopMarkersRef.current = [];
 
-    const sLat = safeNum(routeData.startLocation?.coordinates?.lat);
-    const sLng = safeNum(routeData.startLocation?.coordinates?.lng);
-    if (sLat !== null && sLng !== null) {
-      path.push([sLat, sLng]);
-      L.marker([sLat, sLng], {
-        title: routeData.startLocation?.name || "Start",
-      }).addTo(map);
+    stops.forEach((stop, index) => {
+      const color =
+        STOP_MARKER_COLORS[stop.type] || STOP_MARKER_COLORS.intermediate;
+      const marker = L.marker([stop.lat, stop.lng], {
+        icon: createStopCircleIcon(color),
+      })
+        .addTo(map)
+        .bindPopup(`<strong>${stop.name}</strong>`);
+      stopMarkersRef.current.push(marker);
+    });
+
+    const routeDataOsrm = await getMultiStopRoute(stops);
+    const coords = routeDataOsrm.coordinates || stops.map((s) => [s.lat, s.lng]);
+
+    if (routeLayerRef.current) {
+      routeLayerRef.current.remove();
     }
 
-    if (routeData.intermediateStops && routeData.intermediateStops.length) {
-      routeData.intermediateStops.forEach((stop) => {
-        const lat = safeNum(stop?.coordinates?.lat);
-        const lng = safeNum(stop?.coordinates?.lng);
-        if (lat !== null && lng !== null) {
-          path.push([lat, lng]);
-          L.marker([lat, lng], { title: stop.stopName || "Stop" }).addTo(map);
-        }
-      });
-    }
+    routeLayerRef.current = L.polyline(coords, {
+      color: routeDataOsrm.success ? "#2563eb" : "#ef4444",
+      weight: 5,
+      opacity: 0.85,
+      dashArray: routeDataOsrm.success ? null : "10, 10",
+    }).addTo(map);
 
-    const eLat = safeNum(routeData.endLocation?.coordinates?.lat);
-    const eLng = safeNum(routeData.endLocation?.coordinates?.lng);
-    if (eLat !== null && eLng !== null) {
-      path.push([eLat, eLng]);
-      L.marker([eLat, eLng], {
-        title: routeData.endLocation?.name || "End",
-      }).addTo(map);
-    }
-
-    if (path.length) {
-      if (routeLayerRef.current) {
-        try {
-          routeLayerRef.current.remove();
-        } catch (e) {}
-        routeLayerRef.current = null;
-      }
-      routeLayerRef.current = L.polyline(path, {
-        color: "#2196F3",
-        weight: 4,
-      }).addTo(map);
-      map.fitBounds(routeLayerRef.current.getBounds().pad(0.15));
-    }
+    map.fitBounds(routeLayerRef.current.getBounds().pad(0.12));
   };
 
   return (
@@ -209,16 +187,10 @@ const LeafletLiveTracking = ({ busId, route }) => {
         )}
       </Paper>
 
-      <Paper>
-        <Box
-          ref={mapRef}
-          className="map-container"
-          sx={{
-            width: "100%",
-            height: "600px",
-            borderRadius: 1,
-          }}
-        />
+      <Paper sx={{ overflow: "hidden" }}>
+        <Box className="map-tiler-wrapper map-tiler-wrapper--live">
+          <div ref={mapRef} className="map-tiler-container" />
+        </Box>
       </Paper>
     </Box>
   );

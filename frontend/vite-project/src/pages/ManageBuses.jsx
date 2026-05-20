@@ -1,8 +1,5 @@
 import React, { useState, useEffect } from "react";
 import {
-  Box,
-  Container,
-  Typography,
   Button,
   Dialog,
   DialogContent,
@@ -10,8 +7,8 @@ import {
   Snackbar,
 } from "@mui/material";
 import AddIcon from "@mui/icons-material/Add";
-// Navbar rendered globally in App.jsx
-import Sidebar from "../components/Layout/Sidebar";
+import PageShell from "../components/ui/PageShell";
+import AnimatedCard from "../components/ui/AnimatedCard";
 import BusTable from "../components/Tables/BusTable";
 import BusForm from "../components/Forms/BusForm";
 import { api } from "../services/api";
@@ -20,7 +17,6 @@ const ManageBuses = () => {
   const [buses, setBuses] = useState([]);
   const [openDialog, setOpenDialog] = useState(false);
   const [selectedBus, setSelectedBus] = useState(null);
-  const [loading, setLoading] = useState(true);
   const [snackbar, setSnackbar] = useState({
     open: false,
     message: "",
@@ -35,10 +31,8 @@ const ManageBuses = () => {
     try {
       const response = await api.get("/bus");
       setBuses(response.data);
-    } catch (error) {
+    } catch {
       showSnackbar("Failed to fetch buses", "error");
-    } finally {
-      setLoading(false);
     }
   };
 
@@ -57,14 +51,9 @@ const ManageBuses = () => {
       await api.delete(`/bus/delete/${busId}`);
       showSnackbar("Bus deleted successfully", "success");
       fetchBuses();
-    } catch (error) {
+    } catch {
       showSnackbar("Failed to delete bus", "error");
     }
-  };
-
-  const handleView = (bus) => {
-    // Implement view functionality
-    console.log("View bus:", bus);
   };
 
   const handleFormSuccess = () => {
@@ -80,57 +69,33 @@ const ManageBuses = () => {
     setSnackbar({ open: true, message, severity });
   };
 
-  const handleCloseSnackbar = () => {
-    setSnackbar({ ...snackbar, open: false });
-  };
-
   return (
-    <Box sx={{ display: "flex", flexDirection: "column", minHeight: "100vh" }}>
-      <Box sx={{ display: "flex", flex: 1 }}>
-        <Sidebar />
-        <Box component="main" sx={{ flexGrow: 1, p: 3, bgcolor: "#f5f5f5" }}>
-          <Container maxWidth="lg">
-            <Box
-              display="flex"
-              justifyContent="space-between"
-              alignItems="center"
-              mb={3}
-            >
-              <Box>
-                <Typography variant="h4" gutterBottom fontWeight="bold">
-                  Manage Buses
-                </Typography>
-                <Typography variant="body2" color="text.secondary">
-                  Add, edit, or remove buses from the system
-                </Typography>
-              </Box>
-              <Button
-                variant="contained"
-                startIcon={<AddIcon />}
-                onClick={handleAdd}
-                size="large"
-              >
-                Add Bus
-              </Button>
-            </Box>
-            <BusTable
-              buses={buses}
-              onEdit={handleEdit}
-              onDelete={handleDelete}
-              onView={handleView}
-            />
-          </Container>
-        </Box>
-      </Box>
+    <PageShell
+      title="Manage Buses"
+      subtitle="Add, edit, or remove buses from your fleet"
+      action={
+        <Button variant="contained" startIcon={<AddIcon />} onClick={handleAdd} size="large">
+          Add Bus
+        </Button>
+      }
+    >
+      <AnimatedCard delay={0.1} sx={{ p: 0, overflow: "hidden" }}>
+        <BusTable
+          buses={buses}
+          onEdit={handleEdit}
+          onDelete={handleDelete}
+          onView={() => {}}
+        />
+      </AnimatedCard>
 
-      {/* Add/Edit Dialog */}
       <Dialog
         open={openDialog}
         onClose={() => setOpenDialog(false)}
         maxWidth="sm"
         fullWidth
+        PaperProps={{ sx: { borderRadius: 3 } }}
       >
-        <DialogContent>
+        <DialogContent sx={{ p: 3 }}>
           <BusForm
             bus={selectedBus}
             onSuccess={handleFormSuccess}
@@ -139,22 +104,18 @@ const ManageBuses = () => {
         </DialogContent>
       </Dialog>
 
-      {/* Snackbar for notifications */}
       <Snackbar
         open={snackbar.open}
         autoHideDuration={4000}
-        onClose={handleCloseSnackbar}
+        onClose={() => setSnackbar({ ...snackbar, open: false })}
         anchorOrigin={{ vertical: "bottom", horizontal: "right" }}
       >
-        <Alert
-          onClose={handleCloseSnackbar}
-          severity={snackbar.severity}
-          sx={{ width: "100%" }}
-        >
+        <Alert severity={snackbar.severity} variant="filled" sx={{ borderRadius: 2 }}>
           {snackbar.message}
         </Alert>
       </Snackbar>
-    </Box>
+    </PageShell>
   );
 };
+
 export default ManageBuses;

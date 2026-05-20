@@ -1,16 +1,13 @@
 import React, { useState, useEffect } from "react";
 import {
   Box,
-  Container,
   Typography,
   Button,
   Dialog,
   DialogContent,
   Alert,
   Snackbar,
-  Paper,
   Grid,
-  Card,
   CardContent,
   CardActions,
   Chip,
@@ -20,8 +17,8 @@ import AddIcon from "@mui/icons-material/Add";
 import EditIcon from "@mui/icons-material/Edit";
 import DeleteIcon from "@mui/icons-material/Delete";
 import MapIcon from "@mui/icons-material/Map";
-// Navbar rendered globally in App.jsx
-import Sidebar from "../components/Layout/Sidebar";
+import PageShell from "../components/ui/PageShell";
+import AnimatedCard from "../components/ui/AnimatedCard";
 import RouteForm from "../components/Forms/RouteForm";
 import RouteMap from "../components/Maps/RouteMap";
 import { api } from "../services/api";
@@ -98,48 +95,28 @@ const ManageRoutes = () => {
   };
 
   return (
-    <Box sx={{ display: "flex", flexDirection: "column", minHeight: "100vh" }}>
-      <Box sx={{ display: "flex", flex: 1 }}>
-        <Sidebar />
-        <Box component="main" sx={{ flexGrow: 1, p: 3, bgcolor: "#f5f5f5" }}>
-          <Container maxWidth="lg">
-            <Box
-              display="flex"
-              justifyContent="space-between"
-              alignItems="center"
-              mb={3}
-            >
-              <Box>
-                <Typography variant="h4" gutterBottom fontWeight="bold">
-                  Manage Routes
-                </Typography>
-                <Typography variant="body2" color="text.secondary">
-                  Add, edit, or remove bus routes
-                </Typography>
-              </Box>
-              <Button
-                variant="contained"
-                startIcon={<AddIcon />}
-                onClick={handleAdd}
-                size="large"
-              >
-                Add Route
-              </Button>
-            </Box>
-
-            <Grid container spacing={3}>
-              {routes.length === 0 ? (
-                <Grid item xs={12}>
-                  <Paper sx={{ p: 4, textAlign: "center" }}>
-                    <Typography variant="h6" color="text.secondary">
-                      No routes found. Click "Add Route" to create one.
-                    </Typography>
-                  </Paper>
-                </Grid>
-              ) : (
-                routes.map((route) => (
-                  <Grid item xs={12} md={6} lg={4} key={route._id}>
-                    <Card elevation={3}>
+    <PageShell
+      title="Manage Routes"
+      subtitle="Plan bus routes, stops, and view on map"
+      action={
+        <Button variant="contained" startIcon={<AddIcon />} onClick={handleAdd} size="large">
+          Add Route
+        </Button>
+      }
+    >
+      <Grid container spacing={3}>
+        {routes.length === 0 ? (
+          <Grid item xs={12}>
+            <AnimatedCard sx={{ p: 4, textAlign: "center" }}>
+              <Typography variant="h6" color="text.secondary">
+                No routes yet. Click Add Route to create one.
+              </Typography>
+            </AnimatedCard>
+          </Grid>
+        ) : (
+          routes.map((route, i) => (
+            <Grid item xs={12} md={6} lg={4} key={route._id}>
+              <AnimatedCard delay={i * 0.05} sx={{ height: "100%" }}>
                       <CardContent>
                         <Typography variant="h6" gutterBottom>
                           {route.routeName}
@@ -214,23 +191,20 @@ const ManageRoutes = () => {
                           </IconButton>
                         </Box>
                       </CardActions>
-                    </Card>
-                  </Grid>
-                ))
-              )}
+              </AnimatedCard>
             </Grid>
-          </Container>
-        </Box>
-      </Box>
+          ))
+        )}
+      </Grid>
 
-      {/* Add/Edit Dialog */}
       <Dialog
         open={openDialog}
         onClose={() => setOpenDialog(false)}
         maxWidth="md"
         fullWidth
+        PaperProps={{ sx: { borderRadius: 3 } }}
       >
-        <DialogContent>
+        <DialogContent sx={{ p: 3 }}>
           <RouteForm
             route={selectedRoute}
             onSuccess={handleFormSuccess}
@@ -239,14 +213,14 @@ const ManageRoutes = () => {
         </DialogContent>
       </Dialog>
 
-      {/* Map Dialog */}
       <Dialog
         open={openMapDialog}
         onClose={() => setOpenMapDialog(false)}
         maxWidth="md"
         fullWidth
+        PaperProps={{ sx: { borderRadius: 3 } }}
       >
-        <DialogContent>
+        <DialogContent sx={{ p: 3 }}>
           <Typography variant="h6" gutterBottom>
             {selectedRoute?.routeName}
           </Typography>
@@ -254,22 +228,17 @@ const ManageRoutes = () => {
         </DialogContent>
       </Dialog>
 
-      {/* Snackbar for notifications */}
       <Snackbar
         open={snackbar.open}
         autoHideDuration={4000}
         onClose={handleCloseSnackbar}
         anchorOrigin={{ vertical: "bottom", horizontal: "right" }}
       >
-        <Alert
-          onClose={handleCloseSnackbar}
-          severity={snackbar.severity}
-          sx={{ width: "100%" }}
-        >
+        <Alert severity={snackbar.severity} variant="filled" sx={{ borderRadius: 2 }}>
           {snackbar.message}
         </Alert>
       </Snackbar>
-    </Box>
+    </PageShell>
   );
 };
 

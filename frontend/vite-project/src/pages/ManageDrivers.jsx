@@ -1,17 +1,8 @@
 import React, { useState, useEffect } from "react";
-import {
-  Box,
-  Container,
-  Typography,
-  Button,
-  Dialog,
-  DialogContent,
-  Alert,
-  Snackbar,
-} from "@mui/material";
+import { Button, Dialog, DialogContent, Alert, Snackbar } from "@mui/material";
 import AddIcon from "@mui/icons-material/Add";
-// Navbar rendered globally in App.jsx
-import Sidebar from "../components/Layout/Sidebar";
+import PageShell from "../components/ui/PageShell";
+import AnimatedCard from "../components/ui/AnimatedCard";
 import DriverTable from "../components/Tables/DriverTable";
 import DriverForm from "../components/Forms/DriverForm";
 import { api } from "../services/api";
@@ -82,52 +73,27 @@ const ManageDrivers = () => {
   };
 
   return (
-    <Box sx={{ display: "flex", flexDirection: "column", minHeight: "100vh" }}>
-      <Box sx={{ display: "flex", flex: 1 }}>
-        <Sidebar />
-        <Box component="main" sx={{ flexGrow: 1, p: 3, bgcolor: "#f5f5f5" }}>
-          <Container maxWidth="lg">
-            <Box
-              display="flex"
-              justifyContent="space-between"
-              alignItems="center"
-              mb={3}
-            >
-              <Box>
-                <Typography variant="h4" gutterBottom fontWeight="bold">
-                  Manage Drivers
-                </Typography>
-                <Typography variant="body2" color="text.secondary">
-                  Add, edit, or remove drivers from the system
-                </Typography>
-              </Box>
-              <Button
-                variant="contained"
-                startIcon={<AddIcon />}
-                onClick={handleAdd}
-                size="large"
-              >
-                Add Driver
-              </Button>
-            </Box>
+    <PageShell
+      title="Manage Drivers"
+      subtitle="Add, edit, or remove drivers from the system"
+      action={
+        <Button variant="contained" startIcon={<AddIcon />} onClick={handleAdd} size="large">
+          Add Driver
+        </Button>
+      }
+    >
+      <AnimatedCard delay={0.1} sx={{ overflow: "hidden" }}>
+        <DriverTable drivers={drivers} onEdit={handleEdit} onDelete={handleDelete} />
+      </AnimatedCard>
 
-            <DriverTable
-              drivers={drivers}
-              onEdit={handleEdit}
-              onDelete={handleDelete}
-            />
-          </Container>
-        </Box>
-      </Box>
-
-      {/* Add/Edit Dialog */}
       <Dialog
         open={openDialog}
         onClose={() => setOpenDialog(false)}
         maxWidth="sm"
         fullWidth
+        PaperProps={{ sx: { borderRadius: 3 } }}
       >
-        <DialogContent>
+        <DialogContent sx={{ p: 3 }}>
           <DriverForm
             driver={selectedDriver}
             onSuccess={handleFormSuccess}
@@ -136,22 +102,17 @@ const ManageDrivers = () => {
         </DialogContent>
       </Dialog>
 
-      {/* Snackbar for notifications */}
       <Snackbar
         open={snackbar.open}
         autoHideDuration={4000}
         onClose={handleCloseSnackbar}
         anchorOrigin={{ vertical: "bottom", horizontal: "right" }}
       >
-        <Alert
-          onClose={handleCloseSnackbar}
-          severity={snackbar.severity}
-          sx={{ width: "100%" }}
-        >
+        <Alert severity={snackbar.severity} variant="filled" sx={{ borderRadius: 2 }}>
           {snackbar.message}
         </Alert>
       </Snackbar>
-    </Box>
+    </PageShell>
   );
 };
 

@@ -5,10 +5,9 @@ import React, {
   useMemo,
   useState,
 } from "react";
-import {
-  createTheme,
-  ThemeProvider as MuiThemeProvider,
-} from "@mui/material/styles";
+import { ThemeProvider as MuiThemeProvider } from "@mui/material/styles";
+import CssBaseline from "@mui/material/CssBaseline";
+import { createAppTheme } from "../theme/createAppTheme";
 
 const ThemeContext = createContext();
 
@@ -24,33 +23,22 @@ export const ThemeProvider = ({ children }) => {
   useEffect(() => {
     try {
       localStorage.setItem("theme", mode);
-    } catch (e) {}
+    } catch (e) {
+      /* ignore */
+    }
     document.body.setAttribute("data-theme", mode);
   }, [mode]);
 
   const toggleTheme = () => setMode((m) => (m === "light" ? "dark" : "light"));
 
-  // Create MUI theme based on current mode
-  const muiTheme = useMemo(
-    () =>
-      createTheme({
-        palette: {
-          mode,
-          primary: {
-            ...(mode === "light" ? { main: "#1976d2" } : { main: "#90caf9" }),
-          },
-          background: {
-            default: mode === "light" ? "#f5f5f5" : "#121212",
-            paper: mode === "light" ? "#fff" : "#1e1e1e",
-          },
-        },
-      }),
-    [mode]
-  );
+  const muiTheme = useMemo(() => createAppTheme(mode), [mode]);
 
   return (
     <ThemeContext.Provider value={{ theme: mode, toggleTheme }}>
-      <MuiThemeProvider theme={muiTheme}>{children}</MuiThemeProvider>
+      <MuiThemeProvider theme={muiTheme}>
+        <CssBaseline />
+        {children}
+      </MuiThemeProvider>
     </ThemeContext.Provider>
   );
 };

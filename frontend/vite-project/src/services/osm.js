@@ -4,6 +4,12 @@
 const NOMINATIM_BASE = "https://nominatim.openstreetmap.org";
 const OVERPASS_URL = "https://overpass-api.de/api/interpreter";
 
+const NOMINATIM_HEADERS = {
+  Accept: "application/json",
+  "Accept-Language": "en",
+  "User-Agent": "BusManagementSystem/1.0 (Bhopal transit app)",
+};
+
 export async function searchNominatim(
   q,
   { limit = 8, countrycodes = "IN" } = {}
@@ -26,7 +32,7 @@ export async function reverseGeocode(lat, lon) {
   const url = `${NOMINATIM_BASE}/reverse?format=json&lat=${encodeURIComponent(
     lat
   )}&lon=${encodeURIComponent(lon)}&addressdetails=1`;
-  const res = await fetch(url);
+  const res = await fetch(url, { headers: NOMINATIM_HEADERS });
   if (!res.ok) return null;
   return res.json();
 }

@@ -14,8 +14,7 @@ import {
 import AddIcon from "@mui/icons-material/Add";
 import DeleteIcon from "@mui/icons-material/Delete";
 import { api } from "../../services/api";
-import { searchNominatim, forwardGeocodeSingle } from "../../services/osm";
-import GoogleMaps from "../../services/googleMaps";
+import { searchPlaces, getPlaceByName } from "../../services/placesApi";
 
 const RouteForm = ({ route, onSuccess, onCancel }) => {
   const [formData, setFormData] = useState({
@@ -50,16 +49,6 @@ const RouteForm = ({ route, onSuccess, onCancel }) => {
   ];
 
   useEffect(() => {
-    // Try to load Google Maps API if a key is provided; fallback to OSM when not available
-    const key =
-      process.env.REACT_APP_GOOGLE_MAPS_API_KEY ||
-      window?.REACT_APP_GOOGLE_MAPS_API_KEY;
-    if (key) {
-      GoogleMaps.load(key).catch((e) => {
-        console.warn("Google Maps failed to load, falling back to OSM:", e);
-      });
-    }
-
     if (route) {
       setFormData({
         routeName: route.routeName || "",
@@ -179,32 +168,12 @@ const RouteForm = ({ route, onSuccess, onCancel }) => {
     });
 
     try {
-      // Prefer Google Places autocomplete when available
-      if (GoogleMaps.isLoaded()) {
-        const preds = await GoogleMaps.autocompletePredictions(query, {
-          componentRestrictions: { country: "in" },
-        });
-        const mapped = (preds || []).map((p) => ({
-          display_name: p.description,
-          place_id: p.place_id,
-        }));
-        setStopSuggestions((prev) => {
-          const next = [...prev];
-          next[index] = mapped || [];
-          return next;
-        });
-      } else {
-        const q = `${query}, Bhopal, Madhya Pradesh, India`;
-        const data = await searchNominatim(q, {
-          limit: 8,
-          countrycodes: "IN",
-        });
-        setStopSuggestions((prev) => {
-          const next = [...prev];
-          next[index] = data || [];
-          return next;
-        });
-      }
+      const results = await searchPlaces(query, { limit: 8 });
+      setStopSuggestions((prev) => {
+        const next = [...prev];
+        next[index] = results || [];
+        return next;
+      });
     } catch (e) {
       console.error("Search error:", e);
       setStopSuggestions((prev) => {
@@ -229,9 +198,47 @@ const RouteForm = ({ route, onSuccess, onCancel }) => {
     };
   }, []);
 
+  const applyPlaceResult = (res, applyFn) => {
+    if (!res) return;
+    if (!res.hasCoordinates) {
+      setError(
+        `"${res.name}" has no pinned coordinates. Open Admin → Manage Places, select this name, and click the map to pin it.`
+      );
+      applyFn(res.name, null, null);
+      return;
+    }
+    setError("");
+    applyFn(res.name, parseFloat(res.lat), parseFloat(res.lon));
+  };
+
+  const validateRouteCoordinates = () => {
+    const points = [
+      { label: "Start", coords: formData.startLocation?.coordinates },
+      { label: "End", coords: formData.endLocation?.coordinates },
+      ...formData.intermediateStops.map((s, i) => ({
+        label: `Stop ${i + 1}`,
+        coords: s.coordinates,
+      })),
+    ];
+
+    for (const { label, coords } of points) {
+      const lat = parseFloat(coords?.lat);
+      const lng = parseFloat(coords?.lng);
+      if (!Number.isFinite(lat) || !Number.isFinite(lng)) {
+        return `${label}: missing coordinates. Pin the place in Manage Places first.`;
+      }
+    }
+    return null;
+  };
+
   const handleSubmit = async (e) => {
     e.preventDefault();
     setError("");
+    const coordError = validateRouteCoordinates();
+    if (coordError) {
+      setError(coordError);
+      return;
+    }
     setLoading(true);
 
     try {
@@ -253,6 +260,11 @@ const RouteForm = ({ route, onSuccess, onCancel }) => {
       <Typography variant="h6" gutterBottom>
         {route ? "Edit Route" : "Add New Route"}
       </Typography>
+
+      <Alert severity="info" sx={{ mb: 2 }}>
+        Select places from your college list (Manage Places). Each stop must be
+        pinned on the map once — only then will coordinates be accurate.
+      </Alert>
 
       {error && (
         <Alert severity="error" sx={{ mb: 2 }}>
@@ -309,91 +321,63 @@ const RouteForm = ({ route, onSuccess, onCancel }) => {
           setStartLoading(true);
           startTimerRef.current = setTimeout(async () => {
             try {
-              // If Google Maps is available, use Places autocomplete
-              if (GoogleMaps.isLoaded()) {
-                const preds = await GoogleMaps.autocompletePredictions(value, {
-                  componentRestrictions: { country: "in" },
-                });
-                const mapped = (preds || []).map((p) => ({
-                  display_name: p.description,
-                  place_id: p.place_id,
-                }));
-                setStartSuggestions(mapped);
-              } else {
-                const q = `${value}, Bhopal, Madhya Pradesh, India`;
-                const data = await searchNominatim(q, {
-                  limit: 8,
-                  countrycodes: "IN",
-                });
-                setStartSuggestions(data || []);
-              }
+              const results = await searchPlaces(value, { limit: 8 });
+              setStartSuggestions(results || []);
             } catch (e) {
               console.error("Search error:", e);
               setStartSuggestions([]);
             } finally {
               setStartLoading(false);
             }
-          }, 500); // Increased debounce to 500ms
+          }, 450);
         }}
         onChange={(e, value) => {
           if (!value) return;
 
-          const applyResult = (res) => {
-            if (!res) return;
-            const lat = parseFloat(res.lat);
-            const lon = parseFloat(res.lon);
-
-            setFormData((prev) => ({
-              ...prev,
-              startLocation: {
-                name: res.display_name || `${res.lat}, ${res.lon}`,
-                coordinates: {
-                  lat: lat,
-                  lng: lon,
-                },
-              },
-            }));
-          };
-
           if (typeof value === "string") {
-            (async () => {
-              try {
-                if (GoogleMaps.isLoaded()) {
-                  const details = await GoogleMaps.geocodeAddress(
-                    `${value}, Bhopal, Madhya Pradesh, India`
-                  );
-                  applyResult(details || null);
-                } else {
-                  const q = `${value}, Bhopal, Madhya Pradesh, India`;
-                  const res = await forwardGeocodeSingle(q, {
-                    countrycodes: "IN",
-                  });
-                  applyResult(res);
-                }
-              } catch (e) {
-                console.error("Geocode error:", e);
-              }
-            })();
-          } else if (value.place_id) {
-            // Google place selection
-            (async () => {
-              try {
-                const details = await GoogleMaps.getPlaceDetails(
-                  value.place_id
-                );
-                applyResult(details || null);
-              } catch (e) {
-                console.error("Place details error", e);
-              }
-            })();
-          } else if (value.lat && value.lon) {
-            applyResult(value);
+            setStartLoading(true);
+            getPlaceByName(value)
+              .then((res) =>
+                applyPlaceResult(res, (name, lat, lon) => {
+                  setFormData((prev) => ({
+                    ...prev,
+                    startLocation: {
+                      name,
+                      coordinates: { lat: lat ?? "", lng: lon ?? "" },
+                    },
+                  }));
+                })
+              )
+              .finally(() => setStartLoading(false));
+          } else {
+            applyPlaceResult(value, (name, lat, lon) => {
+              setFormData((prev) => ({
+                ...prev,
+                startLocation: {
+                  name,
+                  coordinates: { lat: lat ?? "", lng: lon ?? "" },
+                },
+              }));
+            });
           }
         }}
+        renderOption={(props, option) => (
+          <li {...props} key={option.place_id || option.display_name}>
+            <Box sx={{ display: "flex", justifyContent: "space-between", width: "100%" }}>
+              <Typography variant="body2">{option.display_name}</Typography>
+              <Chip
+                size="small"
+                label={option.hasCoordinates ? "Pinned" : "Needs pin"}
+                color={option.hasCoordinates ? "success" : "warning"}
+              />
+            </Box>
+          </li>
+        )}
         renderInput={(params) => (
           <TextField
             {...params}
             label="Start Location Name"
+            helperText="From your place database — must be pinned in Manage Places"
             required
             margin="normal"
             fullWidth
@@ -476,71 +460,63 @@ const RouteForm = ({ route, onSuccess, onCancel }) => {
           setEndLoading(true);
           endTimerRef.current = setTimeout(async () => {
             try {
-              if (GoogleMaps.isLoaded()) {
-                const preds = await GoogleMaps.autocompletePredictions(value, {
-                  componentRestrictions: { country: "in" },
-                });
-                const mapped = (preds || []).map((p) => ({
-                  display_name: p.description,
-                  place_id: p.place_id,
-                }));
-                setEndSuggestions(mapped);
-              } else {
-                const q = `${value}, Bhopal, Madhya Pradesh, India`;
-                const data = await searchNominatim(q, {
-                  limit: 8,
-                  countrycodes: "IN",
-                });
-                setEndSuggestions(data || []);
-              }
+              const results = await searchPlaces(value, { limit: 8 });
+              setEndSuggestions(results || []);
             } catch (e) {
               console.error("Search error:", e);
               setEndSuggestions([]);
             } finally {
               setEndLoading(false);
             }
-          }, 500); // Increased debounce to 500ms
+          }, 450);
         }}
         onChange={(e, value) => {
           if (!value) return;
 
-          const applyResult = (res) => {
-            if (!res) return;
-            const lat = parseFloat(res.lat);
-            const lon = parseFloat(res.lon);
-
-            setFormData((prev) => ({
-              ...prev,
-              endLocation: {
-                name: res.display_name || `${res.lat}, ${res.lon}`,
-                coordinates: {
-                  lat: lat,
-                  lng: lon,
-                },
-              },
-            }));
-          };
-
           if (typeof value === "string") {
-            (async () => {
-              try {
-                const q = `${value}, Bhopal, Madhya Pradesh, India`;
-                const res = await forwardGeocodeSingle(q, {
-                  countrycodes: "IN",
-                });
-                applyResult(res);
-              } catch (e) {
-                console.error("Geocode error:", e);
-              }
-            })();
-          } else if (value.lat && value.lon) {
-            applyResult(value);
+            setEndLoading(true);
+            getPlaceByName(value)
+              .then((res) =>
+                applyPlaceResult(res, (name, lat, lon) => {
+                  setFormData((prev) => ({
+                    ...prev,
+                    endLocation: {
+                      name,
+                      coordinates: { lat: lat ?? "", lng: lon ?? "" },
+                    },
+                  }));
+                })
+              )
+              .finally(() => setEndLoading(false));
+          } else {
+            applyPlaceResult(value, (name, lat, lon) => {
+              setFormData((prev) => ({
+                ...prev,
+                endLocation: {
+                  name,
+                  coordinates: { lat: lat ?? "", lng: lon ?? "" },
+                },
+              }));
+            });
           }
         }}
+        renderOption={(props, option) => (
+          <li {...props} key={option.place_id || option.display_name}>
+            <Box sx={{ display: "flex", justifyContent: "space-between", width: "100%" }}>
+              <Typography variant="body2">{option.display_name}</Typography>
+              <Chip
+                size="small"
+                label={option.hasCoordinates ? "Pinned" : "Needs pin"}
+                color={option.hasCoordinates ? "success" : "warning"}
+              />
+            </Box>
+          </li>
+        )}
         renderInput={(params) => (
           <TextField
             {...params}
             label="End Location Name"
+            helperText="Must be pinned in Manage Places"
             required
             margin="normal"
             fullWidth
@@ -653,63 +629,71 @@ const RouteForm = ({ route, onSuccess, onCancel }) => {
               }
               stopTimersRef.current[index] = setTimeout(
                 () => searchStops(value, index),
-                500 // Increased debounce to 500ms
+                450
               );
             }}
             onChange={(e, value) => {
               if (!value) return;
 
-              const applyResult = (res) => {
-                if (!res) return;
-
-                setFormData((prev) => {
-                  const stops = [...prev.intermediateStops];
-                  stops[index] = {
-                    ...stops[index],
-                    stopName: res.display_name || `${res.lat}, ${res.lon}`,
-                    coordinates: {
-                      lat: parseFloat(res.lat),
-                      lng: parseFloat(res.lon),
-                    },
-                  };
-                  return { ...prev, intermediateStops: stops };
-                });
-              };
-
               if (typeof value === "string") {
-                (async () => {
-                  try {
-                    if (GoogleMaps.isLoaded()) {
-                      const details = await GoogleMaps.geocodeAddress(
-                        `${value}, Bhopal, Madhya Pradesh, India`
-                      );
-                      applyResult(details || null);
-                    } else {
-                      const q = `${value}, Bhopal, Madhya Pradesh, India`;
-                      const res = await forwardGeocodeSingle(q, {
-                        countrycodes: "IN",
+                setStopLoading((prev) => {
+                  const next = [...prev];
+                  next[index] = true;
+                  return next;
+                });
+                getPlaceByName(value)
+                  .then((res) =>
+                    applyPlaceResult(res, (name, lat, lon) => {
+                      setFormData((prev) => {
+                        const stops = [...prev.intermediateStops];
+                        stops[index] = {
+                          ...stops[index],
+                          stopName: name,
+                          coordinates: {
+                            lat: lat ?? "",
+                            lng: lon ?? "",
+                          },
+                        };
+                        return { ...prev, intermediateStops: stops };
                       });
-                      applyResult(res);
-                    }
-                  } catch (e) {
-                    console.error("Geocode error:", e);
-                  }
-                })();
-              } else if (value.place_id) {
-                (async () => {
-                  try {
-                    const details = await GoogleMaps.getPlaceDetails(
-                      value.place_id
-                    );
-                    applyResult(details || null);
-                  } catch (e) {
-                    console.error("Place details error", e);
-                  }
-                })();
-              } else if (value.lat && value.lon) {
-                applyResult(value);
+                    })
+                  )
+                  .finally(() =>
+                    setStopLoading((prev) => {
+                      const next = [...prev];
+                      next[index] = false;
+                      return next;
+                    })
+                  );
+              } else {
+                applyPlaceResult(value, (name, lat, lon) => {
+                  setFormData((prev) => {
+                    const stops = [...prev.intermediateStops];
+                    stops[index] = {
+                      ...stops[index],
+                      stopName: name,
+                      coordinates: {
+                        lat: lat ?? "",
+                        lng: lon ?? "",
+                      },
+                    };
+                    return { ...prev, intermediateStops: stops };
+                  });
+                });
               }
             }}
+            renderOption={(props, option) => (
+              <li {...props} key={option.place_id || option.display_name}>
+                <Box sx={{ display: "flex", justifyContent: "space-between", width: "100%" }}>
+                  <Typography variant="body2">{option.display_name}</Typography>
+                  <Chip
+                    size="small"
+                    label={option.hasCoordinates ? "Pinned" : "Needs pin"}
+                    color={option.hasCoordinates ? "success" : "warning"}
+                  />
+                </Box>
+              </li>
+            )}
             renderInput={(params) => (
               <TextField
                 {...params}

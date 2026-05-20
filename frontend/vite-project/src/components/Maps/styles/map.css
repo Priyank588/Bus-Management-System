@@ -1,0 +1,88 @@
+/* Responsive, mobile-friendly map shell */
+.map-tiler-container {
+  width: 100%;
+  height: 100%;
+  min-height: 280px;
+  border-radius: 12px;
+  overflow: hidden;
+  z-index: 0;
+  font-family: Inter, system-ui, -apple-system, sans-serif;
+}
+
+.map-tiler-wrapper {
+  position: relative;
+  width: 100%;
+  height: clamp(320px, 55vh, 520px);
+}
+
+.map-tiler-wrapper--live {
+  height: clamp(360px, 60vh, 600px);
+}
+
+/* Leaflet zoom control — clearer on mobile */
+.map-tiler-container .leaflet-control-zoom {
+  border: none;
+  box-shadow: 0 4px 14px rgba(15, 23, 42, 0.15);
+  border-radius: 10px;
+  overflow: hidden;
+}
+
+.map-tiler-container .leaflet-control-zoom a {
+  width: 36px;
+  height: 36px;
+  line-height: 36px;
+  font-size: 18px;
+  color: #0f172a;
+}
+
+/* Stop markers */
+.bus-stop-marker {
+  background: transparent;
+  border: none;
+}
+
+.bus-stop-marker__dot {
+  display: block;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  border: 3px solid #fff;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.35);
+}
+
+/* Route polyline — app-style blue */
+.route-polyline--osrm {
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+/* Popups */
+.leaflet-popup-content-wrapper {
+  border-radius: 10px;
+  box-shadow: 0 8px 24px rgba(15, 23, 42, 0.12);
+}
+
+.map-popup strong {
+  font-size: 14px;
+  color: #0f172a;
+}
+
+.map-popup span {
+  font-size: 12px;
+  color: #475569;
+}
+
+@media (max-width: 600px) {
+  .map-tiler-container .leaflet-control-zoom a {
+    width: 40px;
+    height: 40px;
+    line-height: 40px;
+  }
+}
+
+/* Style switcher on map pages */
+.map-style-switcher {
+  background: rgba(255, 255, 255, 0.95);
+  border-radius: 10px;
+  padding: 8px;
+}
